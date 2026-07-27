@@ -1,0 +1,31 @@
+from adafruit_servokit import ServoKit
+import time
+
+kit = ServoKit(channels=16)
+PAN, TILT = 0, 1
+
+PAN_MIN, PAN_MAX = 5, 175
+TILT_MIN, TILT_MAX = 15, 175
+
+def clamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+def point_at(pan_angle, tilt_angle):
+    pan_angle = clamp(pan_angle, PAN_MIN, PAN_MAX)
+    tilt_angle = clamp(tilt_angle, TILT_MIN, TILT_MAX)
+    kit.servo[PAN].angle = pan_angle
+    kit.servo[TILT].angle = tilt_angle
+    print(f"pan={pan_angle}, tilt={tilt_angle}")
+
+point_at(90, 90)
+time.sleep(1)
+point_at(45, 90)
+time.sleep(1)
+point_at(135, 90)
+time.sleep(1)
+point_at(90, 45)
+time.sleep(1)
+point_at(90, 135)
+time.sleep(1)
+point_at(90, 90)
+print("stage 1 done")

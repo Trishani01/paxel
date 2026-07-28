@@ -165,9 +165,15 @@ class FireController:
 
     def _emergency_low(self, reason):
         """No lock, on purpose -- must be reachable even if whatever thread
-        normally holds the state lock is stuck or gone. See module docstring."""
+        normally holds the state lock is stuck or gone. See module docstring.
+        Must never itself raise: a safety backstop that can throw is not a
+        safety backstop. If the line is already closed (e.g. this is the
+        atexit backstop firing after an explicit close() already ran), that
+        just means it's already safe -- swallow it."""
         try:
             self._line.set_low()
+        except Exception as exc:
+            log.warning("emergency low no-op, line already closed (%s)", exc)
         finally:
             self._state = "DISARMED"
         log.warning("fire line forced LOW (%s)", reason)
@@ -279,3 +285,6 @@ class FireController:
     def close(self):
         self._emergency_low("controller close")
         self._line.close()
+        # Explicit close already made this safe -- don't let the atexit
+        # backstop fire again afterward and throw on an already-closed device.
+        atexit.unregister(self._emergency_low)

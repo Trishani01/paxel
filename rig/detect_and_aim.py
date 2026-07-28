@@ -17,7 +17,8 @@ LOW_BIAS = 0.8        # aim toward crown, not box center
 PAN, TILT = 0, 1
 PAN_MIN, PAN_MAX = 5, 175
 TILT_MIN, TILT_MAX = 15, 175
-PAN_CENTER, TILT_CENTER = 90, 90
+PAN_CENTER, TILT_CENTER = 90, 80   # TILT_CENTER=80: the emitter's weight sags the tilt
+                                    # bracket ~10deg off the nominal 90, measured 2026-07-29
 HFOV, VFOV = 16.4, 9.2
 
 kit = ServoKit(channels=16)

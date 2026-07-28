@@ -27,7 +27,8 @@ from picamera2 import Picamera2
 from adafruit_servokit import ServoKit
 
 PAN, TILT = 0, 1
-PAN_CENTER, TILT_CENTER = 90, 90
+PAN_CENTER, TILT_CENTER = 90, 80   # TILT_CENTER=80: the emitter's weight sags the tilt
+                                    # bracket ~10deg off the nominal 90, measured 2026-07-29
 
 AXES = {
     "PAN":  {"channel": PAN,  "start": 5,  "end": 175, "hold_channel": TILT, "hold_angle": TILT_CENTER},

@@ -25,7 +25,7 @@ PAN_START, PAN_END = 5, 175
 TILT_CENTER = 90
 
 CAPTURE_INTERVAL_S = 0.1
-CAPTURE_WINDOW_S = 3.0
+CAPTURE_WINDOW_S = 5.0
 NOISE_FLOOR = 2.0     # mean abs grayscale diff (0-255) below this = "no motion"
 RUNS = 5
 MARGIN = 1.5
@@ -94,7 +94,22 @@ def main():
     config = picam2.create_video_configuration(main={"size": (640, 480), "format": "RGB888"})
     picam2.configure(config)
     picam2.start()
-    time.sleep(1)  # let AE/AWB settle before the first run
+    time.sleep(1)  # let AE/AWB converge before locking them
+
+    # Lock exposure/gain/white-balance to their converged values. Without
+    # this, AE/AWB can still be adjusting during a run and a brightness or
+    # colour shift between frames reads as "motion" in the pixel-diff even
+    # with zero physical movement -- a false positive that looks exactly
+    # like an unsettled servo.
+    meta = picam2.capture_metadata()
+    picam2.set_controls({
+        "AeEnable": False,
+        "AwbEnable": False,
+        "ExposureTime": meta["ExposureTime"],
+        "AnalogueGain": meta["AnalogueGain"],
+        "ColourGains": meta["ColourGains"],
+    })
+    time.sleep(0.5)  # let the lock apply
 
     results = []
     try:

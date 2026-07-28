@@ -1,13 +1,18 @@
 from adafruit_servokit import ServoKit
 from ultralytics import YOLO
-import subprocess, time
+import subprocess, time, argparse, logging, sys
 import cv2
+
+from fire_control import FireController, FireFault, FIRE_CONF_GATE, SERVO_SETTLE_S, MAX_DWELL_S
+
+log = logging.getLogger("detect_and_aim")
 
 # --- config ---
 MODEL = "test_images/best.pt"
 FRAME = "/home/pi/orchard/frame.jpg"
-CONF = 0.25          # fire-confidence threshold
-LOW_BIAS = 0.8       # aim toward crown, not box center
+MODEL_CONF = 0.25    # YOLO inference threshold -- distinct from FIRE_CONF_GATE
+                      # (fire_control.py), which is re-checked again at fire time
+LOW_BIAS = 0.8        # aim toward crown, not box center
 
 PAN, TILT = 0, 1
 PAN_MIN, PAN_MAX = 5, 175
@@ -18,8 +23,10 @@ HFOV, VFOV = 16.4, 9.2
 kit = ServoKit(channels=16)
 model = YOLO(MODEL)
 
+
 def clamp(v, lo, hi):
     return max(lo, min(hi, v))
+
 
 def capture():
     subprocess.run([
@@ -27,44 +34,150 @@ def capture():
     ], check=True, capture_output=True)
     return cv2.imread(FRAME)
 
+
 def pixel_to_angles(x, y, w, h):
     pan  = PAN_CENTER  - ((x - w/2) / w) * HFOV
     tilt = TILT_CENTER - ((y - h/2) / h) * VFOV
     return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
 
-def main():
-    kit.servo[PAN].angle = PAN_CENTER
-    kit.servo[TILT].angle = TILT_CENTER
-    time.sleep(1)
 
+def best_detection():
+    """Fresh capture + inference, every call. Returns (conf, pan, tilt) for
+    the highest-confidence box, or None if nothing cleared MODEL_CONF. Used
+    both for the initial aim point and for the fresh re-check after settle
+    -- it never reuses a previous frame."""
     img = capture()
     h, w = img.shape[:2]
-    print(f"frame {w}x{h}")
-
-    results = model(img, imgsz=640, conf=CONF, verbose=False)
-    results[0].save(filename="/home/pi/orchard/frame_annotated.jpg")
+    results = model(img, imgsz=640, conf=MODEL_CONF, verbose=False)
     boxes = results[0].boxes
-
     if len(boxes) == 0:
-        print("no detections")
-        return
+        return None
 
-    # highest-confidence detection
     best = max(boxes, key=lambda b: float(b.conf[0]))
     x1, y1, x2, y2 = [float(v) for v in best.xyxy[0]]
     conf = float(best.conf[0])
 
     target_x = (x1 + x2) / 2
-    target_y = y1 + LOW_BIAS * (y2 - y1)   # bias low toward crown
-
+    target_y = y1 + LOW_BIAS * (y2 - y1)
     pan, tilt = pixel_to_angles(target_x, target_y, w, h)
-    print(f"conf={conf:.2f} box=({x1:.0f},{y1:.0f})-({x2:.0f},{y2:.0f})")
-    print(f"aim point=({target_x:.0f},{target_y:.0f}) -> pan={pan:.1f} tilt={tilt:.1f}")
+    log.info("detection conf=%.2f box=(%.0f,%.0f)-(%.0f,%.0f) -> pan=%.1f tilt=%.1f",
+              conf, x1, y1, x2, y2, pan, tilt)
+    return conf, pan, tilt
 
+
+def aim(pan, tilt):
     kit.servo[PAN].angle = pan
     kit.servo[TILT].angle = tilt
+
+
+def run_one_shot(controller):
+    """
+    Single-shot cycle: arm -> aim at the current best detection -> wait out
+    the worst-case settle time -> re-detect from a FRESH capture (not the
+    frame used to choose the aim point) -> trigger, which re-validates
+    FIRE_CONF_GATE itself against that fresh confidence.
+
+    Always leaves the controller DISARMED on return. Returns True if a shot
+    was fired, False if there was no target or the gate failed.
+    """
+    detection = best_detection()
+    if detection is None:
+        log.info("no detection, nothing to arm for")
+        return False
+    _, pan, tilt = detection
+
+    controller.arm()
+    try:
+        controller.begin_aim()
+        aim(pan, tilt)
+        time.sleep(SERVO_SETTLE_S)
+
+        recheck = best_detection()
+        if recheck is None:
+            controller.abort_aim("no detection on fresh re-check")
+            return False
+        fresh_conf, _, _ = recheck
+
+        return controller.trigger(fresh_conf, dwell_s=MAX_DWELL_S)
+    finally:
+        if controller.state != "DISARMED":
+            controller.disarm("end of shot cycle")
+
+
+def run_auto_session(controller, idle_timeout, shot_budget):
+    """
+    --auto session controller. Layered on top of run_one_shot(), which stays
+    identical between manual and auto use. Resting state between shots is
+    always DISARMED; this loop re-arms per target programmatically instead
+    of waiting on a human.
+
+    Ends the session (returns) on: idle timeout with no target, shot budget
+    reached, or any exception from a shot (treated as a fault -- the session
+    does not shrug off an unexplained failure and keep firing at the next
+    target). SIGINT/SIGTERM propagate through untouched, already forced
+    safe by the controller's own signal handler.
+    """
+    log.info("AUTO session starting: idle_timeout=%.1fs shot_budget=%s", idle_timeout, shot_budget)
+    shots_fired = 0
+    last_target_at = time.monotonic()
+
+    while True:
+        detection = best_detection()
+        if detection is None:
+            if time.monotonic() - last_target_at > idle_timeout:
+                log.info("AUTO session ending: idle timeout (%.1fs, no target)", idle_timeout)
+                return
+            continue
+        last_target_at = time.monotonic()
+
+        try:
+            fired = run_one_shot(controller)
+        except Exception as exc:
+            log.error("AUTO session aborting on fault: %s", exc)
+            return
+
+        if fired:
+            shots_fired += 1
+            log.info("AUTO shot %d complete", shots_fired)
+            if shot_budget is not None and shots_fired >= shot_budget:
+                log.info("AUTO session ending: shot budget reached (%d)", shot_budget)
+                return
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+    p = argparse.ArgumentParser()
+    p.add_argument("--dry-run", action="store_true",
+                    help="Exercise the whole path and log intended pin transitions without driving GPIO.")
+    p.add_argument("--auto", action="store_true",
+                    help="Run a continuous session instead of a single shot.")
+    p.add_argument("--confirm-auto", action="store_true",
+                    help="Required together with --auto: starting an auto session is an explicit "
+                         "action, not implied by --auto alone.")
+    p.add_argument("--shots", type=int, default=10,
+                    help="--auto only: hard cap on total shots fired this session.")
+    p.add_argument("--idle-timeout", type=float, default=40.0,
+                    help="--auto only: end the session after this many seconds with no valid target.")
+    args = p.parse_args()
+
+    if args.auto and not args.confirm_auto:
+        sys.exit("--auto requires --confirm-auto: starting an auto session is an explicit action, "
+                  "not something --auto alone should imply.")
+
+    kit.servo[PAN].angle = PAN_CENTER
+    kit.servo[TILT].angle = TILT_CENTER
     time.sleep(1)
-    print("aimed")
+
+    controller = FireController(dry_run=args.dry_run)
+    try:
+        if args.auto:
+            run_auto_session(controller, args.idle_timeout, args.shots)
+        else:
+            run_one_shot(controller)
+    finally:
+        controller.close()
+
 
 if __name__ == "__main__":
     main()

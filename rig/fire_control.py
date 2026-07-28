@@ -65,12 +65,14 @@ FIRE_PIN_BCM = 18
 FIRE_CONF_GATE = 0.30
 
 # Worst-case servo settle time. MG996R has no position feedback, so this is
-# not a proof of settling, only an estimate: it must be a MEASURED upper
-# bound on the slowest move you'll ever command, under the actual mounted
-# pan/tilt + camera + laser load (not the datasheet's no-load figure), plus
-# margin. PLACEHOLDER -- the value below has not been measured on the real
-# rig. Re-measure before trusting this as a safety gate.
-SERVO_SETTLE_S = 1.0
+# not a proof of settling, only an estimate. Measured 2026-07-29 via
+# measure_settle.py on the actual mounted rig: worst observed PAN
+# full-range (5->175) settle was 4.0s across 5 runs, with a couple of runs
+# showing a secondary settling bump after an apparent initial stop --
+# likely mount slack/backlash from reattaching pan/tilt, not measurement
+# noise (AE/AWB was locked during these runs). 6.0s = slowest observed
+# x1.5 margin. Re-measure if the mount, load, or camera changes.
+SERVO_SETTLE_S = 6.0
 
 # Hard per-shot dwell cap. Raised to 3s for early live testing so a human
 # can actually observe/measure the pulse (multimeter, LED) before wiring

@@ -1,14 +1,20 @@
 """
-Measures real MG996R settle time for the worst-case pan move (5 -> 175)
-under the current mounted load, to calibrate SERVO_SETTLE_S in
-fire_control.py. Report only -- this script does not write its result
-anywhere; update the constant by hand after reviewing the numbers below.
+Measures real MG996R settle time for worst-case pan and tilt moves under
+the current mounted load, to calibrate SERVO_SETTLE_S in fire_control.py.
+Report only -- this script does not write its result anywhere; update the
+constant by hand after reviewing the numbers below.
 
-Method: command the full-range pan move, capture grayscale frames at
-~100ms intervals for a 3s window starting at the moment the move is
-commanded, and find the first frame after which frame-to-frame difference
-stays at noise floor for the rest of the window. That's this run's settle
-time. Repeat 5x, take the slowest, apply 1.5x margin.
+Method: command a full-range move on one axis (the other held at center),
+capture grayscale frames at ~100ms intervals for a 5s window starting at
+the moment the move is commanded, and find the first frame after which
+frame-to-frame difference stays at noise floor for the rest of the
+window. That's this run's settle time. Repeat 5x per axis, take the
+slowest per axis, then the slowest across both axes, apply 1.5x margin.
+
+Tilt is measured separately from pan (not just assumed to inherit pan's
+number) because it's gravity-loaded differently -- a vertical move can
+plausibly settle slower or faster than a horizontal one of similar size
+even though tilt's own range (160 deg) is close to pan's (170 deg).
 
 Note: capture_array() includes real sensor/ISP pipeline latency, which
 biases the measured settle time slightly LONG relative to the servo's
@@ -21,8 +27,12 @@ from picamera2 import Picamera2
 from adafruit_servokit import ServoKit
 
 PAN, TILT = 0, 1
-PAN_START, PAN_END = 5, 175
-TILT_CENTER = 90
+PAN_CENTER, TILT_CENTER = 90, 90
+
+AXES = {
+    "PAN":  {"channel": PAN,  "start": 5,  "end": 175, "hold_channel": TILT, "hold_angle": TILT_CENTER},
+    "TILT": {"channel": TILT, "start": 15, "end": 175, "hold_channel": PAN,  "hold_angle": PAN_CENTER},
+}
 
 CAPTURE_INTERVAL_S = 0.1
 CAPTURE_WINDOW_S = 5.0
@@ -37,13 +47,14 @@ def to_gray(frame):
     return frame.mean(axis=2) if frame.ndim == 3 else frame.astype(float)
 
 
-def measure_once(picam2, run_idx):
-    kit.servo[PAN].angle = PAN_START
+def measure_once(picam2, axis_name, axis, run_idx):
+    kit.servo[axis["hold_channel"]].angle = axis["hold_angle"]
+    kit.servo[axis["channel"]].angle = axis["start"]
     time.sleep(1.5)  # let it fully arrive before the timed move starts
 
     frames, timestamps = [], []
     t0 = time.monotonic()
-    kit.servo[PAN].angle = PAN_END  # worst-case move, timing starts now
+    kit.servo[axis["channel"]].angle = axis["end"]  # worst-case move, timing starts now
     next_tick = t0
 
     while True:
@@ -71,22 +82,23 @@ def measure_once(picam2, run_idx):
     actual_intervals = [timestamps[i] - timestamps[i - 1] for i in range(1, len(timestamps))]
     mean_interval = sum(actual_intervals) / len(actual_intervals) if actual_intervals else 0
 
-    print(f"  run {run_idx}: {len(frames)} frames, mean capture interval {mean_interval*1000:.0f}ms "
-          f"(target {CAPTURE_INTERVAL_S*1000:.0f}ms)")
+    print(f"  {axis_name} run {run_idx}: {len(frames)} frames, mean capture interval "
+          f"{mean_interval*1000:.0f}ms (target {CAPTURE_INTERVAL_S*1000:.0f}ms)")
     print(f"  diffs: " + " ".join(f"{d:.1f}" if d is not None else "  -" for d in diffs))
 
     if settle_idx is None:
         raise RuntimeError(
-            f"run {run_idx}: motion never reached noise floor within {CAPTURE_WINDOW_S}s window "
-            f"-- extend CAPTURE_WINDOW_S and rerun"
+            f"{axis_name} run {run_idx}: motion never reached noise floor within "
+            f"{CAPTURE_WINDOW_S}s window -- extend CAPTURE_WINDOW_S and rerun"
         )
 
     settle_time = timestamps[settle_idx]
-    print(f"  run {run_idx}: settled at t={settle_time:.3f}s (frame {settle_idx}/{len(frames)})")
+    print(f"  {axis_name} run {run_idx}: settled at t={settle_time:.3f}s (frame {settle_idx}/{len(frames)})")
     return settle_time
 
 
 def main():
+    kit.servo[PAN].angle = PAN_CENTER
     kit.servo[TILT].angle = TILT_CENTER
     time.sleep(1)
 
@@ -111,20 +123,29 @@ def main():
     })
     time.sleep(0.5)  # let the lock apply
 
-    results = []
+    all_results = {}
     try:
-        for run in range(1, RUNS + 1):
-            print(f"--- run {run}/{RUNS} ---")
-            results.append(measure_once(picam2, run))
+        for axis_name, axis in AXES.items():
+            print(f"=== {axis_name}: {axis['start']} -> {axis['end']} ===")
+            results = []
+            for run in range(1, RUNS + 1):
+                print(f"--- {axis_name} run {run}/{RUNS} ---")
+                results.append(measure_once(picam2, axis_name, axis, run))
+            all_results[axis_name] = results
     finally:
         picam2.stop()
 
-    slowest = max(results)
-    recommended = slowest * MARGIN
-
     print()
-    print(f"all runs: {[f'{r:.3f}' for r in results]}")
-    print(f"slowest: {slowest:.3f}s")
+    overall_slowest = 0.0
+    for axis_name, results in all_results.items():
+        slowest = max(results)
+        overall_slowest = max(overall_slowest, slowest)
+        print(f"{axis_name} runs: {[f'{r:.3f}' for r in results]}")
+        print(f"{axis_name} slowest: {slowest:.3f}s")
+
+    recommended = overall_slowest * MARGIN
+    print()
+    print(f"overall slowest (either axis): {overall_slowest:.3f}s")
     print(f"recommended SERVO_SETTLE_S ({MARGIN}x margin): {recommended:.3f}s")
     print("NOT written to fire_control.py -- update SERVO_SETTLE_S by hand after reviewing this.")
 

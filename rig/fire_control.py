@@ -72,9 +72,11 @@ FIRE_CONF_GATE = 0.30
 # rig. Re-measure before trusting this as a safety gate.
 SERVO_SETTLE_S = 1.0
 
-# Hard per-shot dwell cap. PLACEHOLDER -- not yet a confirmed bench value,
-# pick deliberately before connecting the real emitter.
-MAX_DWELL_S = 0.15
+# Hard per-shot dwell cap. Raised to 3s for early live testing so a human
+# can actually observe/measure the pulse (multimeter, LED) before wiring
+# the real driver. Still not a confirmed production bench value -- revisit
+# once you're past pin-level verification.
+MAX_DWELL_S = 3.0
 
 # Extra time the independent watchdog waits past MAX_DWELL_S before forcing
 # the pin low itself. The watchdog, not the firing thread's own sleep, is

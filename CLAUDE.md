@@ -12,6 +12,14 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
 - Servo limits: PAN 5–175, TILT 15–175. Exceeding these stalls the servos.
 - Laser is Class 4. Fire-control code may be written and tested cold, but
   never assume the emitter is live.
+- Fire line is BCM18 / physical pin 12 (signal) + pin 14 (GND), wired to the
+  LASER TREE P-DA-01 driver's "input D". As of 2026-07-29, the Pi's
+  `/boot/firmware/config.txt` has `gpio=18=op,dl` under `[all]` (backed up
+  as `config.txt.bak-20260729`), which drives GPIO18 low in firmware at
+  boot, before Python runs -- confirmed via `pinctrl get 18` showing
+  `op dl pd | lo` immediately after reboot. This is a system-level fix on
+  this specific Pi, not tracked in the repo -- re-apply if the SD
+  card/OS is ever reflashed.
 
 ## Working style
 - Plan before executing anything non-trivial. Show me the approach first.

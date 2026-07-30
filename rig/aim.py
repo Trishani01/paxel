@@ -2,7 +2,7 @@ from adafruit_servokit import ServoKit
 import time
 
 kit = ServoKit(channels=16)
-PAN, TILT = 0, 1
+PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 
 PAN_MIN, PAN_MAX = 5, 175
 TILT_MIN, TILT_MAX = 15, 175

@@ -26,7 +26,7 @@ import numpy as np
 from picamera2 import Picamera2
 from adafruit_servokit import ServoKit
 
-PAN, TILT = 0, 1
+PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 PAN_CENTER, TILT_CENTER = 90, 80   # TILT_CENTER=80: the emitter's weight sags the tilt
                                     # bracket ~10deg off the nominal 90, measured 2026-07-29
 

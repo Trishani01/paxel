@@ -9,15 +9,21 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
 - HFOV = 16.4°, VFOV = 9.2°. Empirically calibrated at 1280x720 capture only.
   Different capture resolution = different sensor mode = different crop.
 - Pan sign is INVERTED: increasing pan angle moves view LEFT.
-- TILT_CENTER is 80, not 90. The laser emitter's weight sags the tilt
-  bracket ~10deg off the nominal mechanical center; 80 is the true resting
-  center under the actual mounted load (confirmed 2026-07-29, horn/spline
-  checked and properly seated -- this is bracket deflection, not a
-  mechanical fault). MG996R also stalled once trying to lift this load
-  from a low tilt angle during testing -- it lacks torque margin somewhere
-  in the tilt range under the emitter's weight; treat full-range tilt
-  moves as a known risk until that's addressed (stronger servo, spring/
-  counterweight assist, or a range limit), not just a settled fact.
+- TILT_CENTER=80 and the "35deg bomber mount" numbers below are from the
+  OLD rig (original MG996R tilt servo, original mount geometry) and are
+  superseded as of 2026-07-30 -- see the next bullet. Left here for
+  history only; do not use 80 as TILT_CENTER on the current hardware.
+- 2026-07-30 hardware change: the original MG996R tilt servo failed
+  (stripped/damaged during earlier stall-and-snap testing, confirmed by
+  cracking noises and play under manual rotation) and was replaced with a
+  25kg-rated servo. The emitter's mount was also reworked to sit closer to
+  the tilt pivot (shorter cantilever, less torque demand). Channel
+  assignment changed with the new servo: **tilt is now PCA9685 channel 0,
+  pan is channel 1** (inverted from the original PAN,TILT=0,1). This is
+  fixed in aim.py, detect_and_aim.py, and measure_settle.py -- if a new
+  script touches the servos directly, do not assume channel 0 is pan.
+  TILT_CENTER, the bracket angle, and SERVO_SETTLE_S all need
+  re-measuring on this hardware before being trusted again.
 - Servo limits: PAN 5–175, TILT 15–175. Exceeding these stalls the servos.
 - Laser is Class 4. Fire-control code may be written and tested cold, but
   never assume the emitter is live.

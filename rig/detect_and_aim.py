@@ -14,7 +14,7 @@ MODEL_CONF = 0.25    # YOLO inference threshold -- distinct from FIRE_CONF_GATE
                       # (fire_control.py), which is re-checked again at fire time
 LOW_BIAS = 0.8        # aim toward crown, not box center
 
-PAN, TILT = 0, 1
+PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 PAN_MIN, PAN_MAX = 5, 175
 TILT_MIN, TILT_MAX = 15, 175
 PAN_CENTER, TILT_CENTER = 90, 80   # TILT_CENTER=80: the emitter's weight sags the tilt

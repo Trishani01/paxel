@@ -20,13 +20,23 @@ TILT_MIN, TILT_MAX = 115, 160   # HARD LIMIT confirmed 2026-07-31: never pass
                                   # under 115. 125 = level. Range above 125 UNTESTED.
                                   # Narrow on purpose -- widen only after more
                                   # of the range is mapped the same cautious way.
-PAN_CENTER, TILT_CENTER = 90, 125   # TILT_CENTER=125 measured 2026-07-31 (spirit
-                                     # level, held+measured not gravity-dropped) on
-                                     # the new 25kg servo/mount. Direction confirmed:
-                                     # INCREASING tilt = toward level/up, DECREASING
-                                     # = toward ground. 90 (straight down) and 45
-                                     # (hit the mounting plate) are BOTH unsafe.
+PAN_CENTER, TILT_CENTER = 90, 145   # TILT_CENTER=145: search-from-level default
+                                     # for normal range. 125 is the spirit-level
+                                     # "level" reference (still true), but at this
+                                     # ~4cm close-range bench standoff 125 frames
+                                     # the target poorly (conf ~0.28) vs 145 (conf
+                                     # 0.65) -- 145 is the practical search default.
+                                     # 90 (straight down) and 45 (hit the mounting
+                                     # plate) remain confirmed unsafe.
 HFOV, VFOV = 16.4, 9.2
+
+# Search scan: if center doesn't find anything, sweep this grid before giving
+# up. Coarse settle only (SCAN_SETTLE_S) -- these positions are for FINDING a
+# candidate, not firing. Whatever position the scan lands on still goes
+# through the full SERVO_SETTLE_S + fresh re-check + gate before any fire.
+SCAN_TILT_RANGE = range(120, 161, 10)   # 120..160, within the 115-160 hard limits
+SCAN_PAN_RANGE = range(70, 111, 10)     # PAN_CENTER=90 +/- 20
+SCAN_SETTLE_S = 1.0
 
 # Camera-nozzle parallax (tilt plane only, no pan offset): camera sits
 # 1.5cm behind the nozzle along the tilt swing, 11cm behind it along the
@@ -89,19 +99,46 @@ def aim(pan, tilt):
     kit.servo[TILT].angle = tilt
 
 
+def find_target():
+    """
+    Try center first (fast path). If nothing clears MODEL_CONF there, sweep
+    SCAN_TILT_RANGE x SCAN_PAN_RANGE with a short settle -- this is a search
+    for a candidate, not a fire position, so SCAN_SETTLE_S is NOT held to
+    the same safety standard as SERVO_SETTLE_S. Whatever position finds a
+    target still goes through the full settle+re-check+gate before firing.
+    """
+    aim(PAN_CENTER, TILT_CENTER)
+    time.sleep(SCAN_SETTLE_S)
+    detection = best_detection()
+    if detection is not None:
+        return detection
+
+    log.info("no detection at center, scanning grid")
+    for tilt in SCAN_TILT_RANGE:
+        for pan in SCAN_PAN_RANGE:
+            aim(pan, tilt)
+            time.sleep(SCAN_SETTLE_S)
+            detection = best_detection()
+            if detection is not None:
+                log.info("scan hit at grid pan=%d tilt=%d", pan, tilt)
+                return detection
+    return None
+
+
 def run_one_shot(controller):
     """
-    Single-shot cycle: arm -> aim at the current best detection -> wait out
-    the worst-case settle time -> re-detect from a FRESH capture (not the
-    frame used to choose the aim point) -> trigger, which re-validates
-    FIRE_CONF_GATE itself against that fresh confidence.
+    Single-shot cycle: find a target (center, then scan) -> arm -> aim ->
+    wait out the worst-case settle time -> re-detect from a FRESH capture
+    (not the frame used to choose the aim point) -> trigger, which
+    re-validates FIRE_CONF_GATE itself against that fresh confidence.
 
     Always leaves the controller DISARMED on return. Returns True if a shot
-    was fired, False if there was no target or the gate failed.
+    was fired, False if there was no target anywhere in the scan or the gate
+    failed.
     """
-    detection = best_detection()
+    detection = find_target()
     if detection is None:
-        log.info("no detection, nothing to arm for")
+        log.info("no detection anywhere in scan, nothing to arm for")
         return False
     _, pan, tilt = detection
 

@@ -27,10 +27,12 @@ from picamera2 import Picamera2
 from adafruit_servokit import ServoKit
 
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
-PAN_CENTER, TILT_CENTER = 90, 125   # TILT_CENTER=125 = level, held+measured
-                                     # 2026-07-31. INCREASING tilt = up/level,
-                                     # DECREASING = toward ground (90=straight
-                                     # down, 45=hit the mounting plate, both unsafe).
+PAN_CENTER, TILT_CENTER = 90, 145   # TILT_CENTER=145: practical search default
+                                     # (125 is the spirit-level "level" reference,
+                                     # but frames close-range targets poorly).
+                                     # INCREASING tilt = up/level, DECREASING =
+                                     # toward ground (90=straight down, 45=hit
+                                     # the mounting plate, both unsafe).
 TILT_TEST_MIN, TILT_TEST_MAX = 115, 160   # HARD LIMIT confirmed 2026-07-31: never pass under 115
 
 AXES = {

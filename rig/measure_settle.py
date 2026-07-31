@@ -27,12 +27,13 @@ from picamera2 import Picamera2
 from adafruit_servokit import ServoKit
 
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
-PAN_CENTER, TILT_CENTER = 90, 80   # TILT_CENTER=80: the emitter's weight sags the tilt
-                                    # bracket ~10deg off the nominal 90, measured 2026-07-29
+PAN_CENTER, TILT_CENTER = 90, 73   # measured 2026-07-31 on new 25kg servo/mount
+TILT_MAX = 80   # HARD physical limit, measured 2026-07-31: above 80 the nozzle
+                 # hits the ground on the new mount
 
 AXES = {
     "PAN":  {"channel": PAN,  "start": 5,  "end": 175, "hold_channel": TILT, "hold_angle": TILT_CENTER},
-    "TILT": {"channel": TILT, "start": 15, "end": 175, "hold_channel": PAN,  "hold_angle": PAN_CENTER},
+    "TILT": {"channel": TILT, "start": 15, "end": TILT_MAX, "hold_channel": PAN,  "hold_angle": PAN_CENTER},
 }
 
 CAPTURE_INTERVAL_S = 0.1

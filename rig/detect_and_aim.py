@@ -1,6 +1,6 @@
 from adafruit_servokit import ServoKit
 from ultralytics import YOLO
-import subprocess, time, argparse, logging, sys
+import subprocess, time, argparse, logging, sys, math
 import cv2
 
 from fire_control import FireController, FireFault, FIRE_CONF_GATE, SERVO_SETTLE_S, MAX_DWELL_S
@@ -21,6 +21,17 @@ PAN_CENTER, TILT_CENTER = 90, 80   # TILT_CENTER=80: the emitter's weight sags t
                                     # bracket ~10deg off the nominal 90, measured 2026-07-29
 HFOV, VFOV = 16.4, 9.2
 
+# Camera-nozzle parallax (tilt plane only, no pan offset): camera sits
+# 1.5cm behind the nozzle along the tilt swing, 11cm behind it along the
+# beam axis. Correction = atan(perpendicular_offset / camera_to_target),
+# camera_to_target = standoff + along-axis offset. Valid at ~5cm standoff;
+# re-derive if standoff changes. Sign unverified -- confirm empirically
+# (predicted vs actual burn mark) before trusting at full power.
+STANDOFF_CM = 5.0
+CAM_ALONG_AXIS_CM = 11.0
+CAM_PERPENDICULAR_CM = 1.5
+TILT_PARALLAX_DEG = math.degrees(math.atan(CAM_PERPENDICULAR_CM / (STANDOFF_CM + CAM_ALONG_AXIS_CM)))
+
 kit = ServoKit(channels=16)
 model = YOLO(MODEL)
 
@@ -38,7 +49,7 @@ def capture():
 
 def pixel_to_angles(x, y, w, h):
     pan  = PAN_CENTER  - ((x - w/2) / w) * HFOV
-    tilt = TILT_CENTER - ((y - h/2) / h) * VFOV
+    tilt = TILT_CENTER - ((y - h/2) / h) * VFOV + TILT_PARALLAX_DEG
     return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
 
 

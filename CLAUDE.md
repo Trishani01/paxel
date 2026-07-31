@@ -24,6 +24,11 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
   script touches the servos directly, do not assume channel 0 is pan.
   TILT_CENTER, the bracket angle, and SERVO_SETTLE_S all need
   re-measuring on this hardware before being trusted again.
+- 2026-07-31: TILT_CENTER=125 confirmed (spirit level, held+measured, not
+  gravity-dropped). Direction: INCREASING tilt = toward level/up,
+  DECREASING = toward ground. 90 (straight down) and 45 (hit the mounting
+  plate) are both confirmed unsafe -- current safe tested range is only
+  100-125. Nozzle-to-floor clearance at current bench height: 1.25cm.
 - Servo limits: PAN 5–175, TILT 15–175. Exceeding these stalls the servos.
 - Laser is Class 4. Fire-control code may be written and tested cold, but
   never assume the emitter is live.

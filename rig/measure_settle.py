@@ -27,13 +27,15 @@ from picamera2 import Picamera2
 from adafruit_servokit import ServoKit
 
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
-PAN_CENTER, TILT_CENTER = 90, 73   # measured 2026-07-31 on new 25kg servo/mount
-TILT_MAX = 80   # HARD physical limit, measured 2026-07-31: above 80 the nozzle
-                 # hits the ground on the new mount
+PAN_CENTER, TILT_CENTER = 90, 125   # TILT_CENTER=125 = level, held+measured
+                                     # 2026-07-31. INCREASING tilt = up/level,
+                                     # DECREASING = toward ground (90=straight
+                                     # down, 45=hit the mounting plate, both unsafe).
+TILT_TEST_MIN, TILT_TEST_MAX = 100, 125   # narrow, conservative -- only tested-safe points
 
 AXES = {
     "PAN":  {"channel": PAN,  "start": 5,  "end": 175, "hold_channel": TILT, "hold_angle": TILT_CENTER},
-    "TILT": {"channel": TILT, "start": 15, "end": TILT_MAX, "hold_channel": PAN,  "hold_angle": PAN_CENTER},
+    "TILT": {"channel": TILT, "start": TILT_TEST_MIN, "end": TILT_TEST_MAX, "hold_channel": PAN,  "hold_angle": PAN_CENTER},
 }
 
 CAPTURE_INTERVAL_S = 0.1

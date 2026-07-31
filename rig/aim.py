@@ -5,11 +5,10 @@ kit = ServoKit(channels=16)
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 
 PAN_MIN, PAN_MAX = 5, 175
-TILT_MIN, TILT_MAX = 15, 80   # TILT_MAX=80 is a HARD physical limit on the new
-                               # 25kg mount, measured 2026-07-31: above 80 the
-                               # nozzle hits the ground. TILT_MIN=15 is the OLD
-                               # servo's limit, UNVERIFIED on this hardware --
-                               # test cautiously in small steps.
+TILT_MIN, TILT_MAX = 100, 125   # Conservative, only using tested-safe points:
+                                  # 100 confirmed fine, 125 = level. 90 and below
+                                  # are known unsafe (90=straight down, 45=hit
+                                  # the mounting plate). Range above 125 UNTESTED.
 
 def clamp(v, lo, hi):
     return max(lo, min(hi, v))

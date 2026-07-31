@@ -16,12 +16,18 @@ LOW_BIAS = 0.8        # aim toward crown, not box center
 
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 PAN_MIN, PAN_MAX = 5, 175
-TILT_MIN, TILT_MAX = 15, 80   # TILT_MAX=80 is a HARD physical limit on the new
-                               # 25kg mount, measured 2026-07-31: above 80 the
-                               # nozzle hits the ground. TILT_MIN=15 is the OLD
-                               # servo's limit, UNVERIFIED on this hardware --
-                               # test cautiously in small steps.
-PAN_CENTER, TILT_CENTER = 90, 73   # measured 2026-07-31 on new 25kg servo/mount
+TILT_MIN, TILT_MAX = 100, 125   # Conservative, only using tested-safe points:
+                                  # 100 confirmed fine, 125 = level. 90 and below
+                                  # are known unsafe (90=straight down, 45=hit
+                                  # the mounting plate). Range above 125 UNTESTED.
+                                  # Narrow on purpose -- widen only after more
+                                  # of the range is mapped the same cautious way.
+PAN_CENTER, TILT_CENTER = 90, 125   # TILT_CENTER=125 measured 2026-07-31 (spirit
+                                     # level, held+measured not gravity-dropped) on
+                                     # the new 25kg servo/mount. Direction confirmed:
+                                     # INCREASING tilt = toward level/up, DECREASING
+                                     # = toward ground. 90 (straight down) and 45
+                                     # (hit the mounting plate) are BOTH unsafe.
 HFOV, VFOV = 16.4, 9.2
 
 # Camera-nozzle parallax (tilt plane only, no pan offset): camera sits

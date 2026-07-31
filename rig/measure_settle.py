@@ -31,7 +31,7 @@ PAN_CENTER, TILT_CENTER = 90, 125   # TILT_CENTER=125 = level, held+measured
                                      # 2026-07-31. INCREASING tilt = up/level,
                                      # DECREASING = toward ground (90=straight
                                      # down, 45=hit the mounting plate, both unsafe).
-TILT_TEST_MIN, TILT_TEST_MAX = 100, 125   # narrow, conservative -- only tested-safe points
+TILT_TEST_MIN, TILT_TEST_MAX = 115, 125   # HARD LIMIT confirmed 2026-07-31: never pass under 115
 
 AXES = {
     "PAN":  {"channel": PAN,  "start": 5,  "end": 175, "hold_channel": TILT, "hold_angle": TILT_CENTER},

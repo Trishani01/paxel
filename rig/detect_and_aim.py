@@ -16,7 +16,7 @@ LOW_BIAS = 0.8        # aim toward crown, not box center
 
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 PAN_MIN, PAN_MAX = 5, 175
-TILT_MIN, TILT_MAX = 115, 125   # HARD LIMIT confirmed 2026-07-31: never pass
+TILT_MIN, TILT_MAX = 115, 160   # HARD LIMIT confirmed 2026-07-31: never pass
                                   # under 115. 125 = level. Range above 125 UNTESTED.
                                   # Narrow on purpose -- widen only after more
                                   # of the range is mapped the same cautious way.

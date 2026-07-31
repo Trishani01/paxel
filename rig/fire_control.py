@@ -73,11 +73,10 @@ FIRE_CONF_GATE = 0.30
 # 6.9s = 4.6s x1.5 margin.
 SERVO_SETTLE_S = 6.9
 
-# Hard per-shot dwell cap. Raised to 3s for early live testing so a human
-# can actually observe/measure the pulse (multimeter, LED) before wiring
-# the real driver. Still not a confirmed production bench value -- revisit
-# once you're past pin-level verification.
-MAX_DWELL_S = 3.0
+# Hard per-shot dwell cap. Raised to 5s (from 3s) 2026-07-31 for live-fire
+# diagnostic testing -- no visible effect seen at 3s, increasing to check
+# for a minimal mark. Still not a confirmed production bench value.
+MAX_DWELL_S = 5.0
 
 # Extra time the independent watchdog waits past MAX_DWELL_S before forcing
 # the pin low itself. The watchdog, not the firing thread's own sleep, is

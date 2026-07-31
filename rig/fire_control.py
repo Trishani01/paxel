@@ -67,15 +67,11 @@ FIRE_CONF_GATE = 0.30
 # Worst-case servo settle time. MG996R has no position feedback, so this is
 # not a proof of settling, only an estimate.
 #
-# STALE as of 2026-07-30 -- DO NOT TRUST. The value below (6.0s) was
-# measured 2026-07-29 against the OLD tilt servo (a since-failed MG996R)
-# and the OLD emitter mounting (cantilevered further from the tilt pivot).
-# Both the servo (now a 25kg-rated unit) and the mount geometry (emitter
-# moved closer to the pivot point) have changed since, which changes the
-# torque/inertia profile this number was measured against. Re-run
-# measure_settle.py on the current hardware and replace this value before
-# relying on it as a safety gate.
-SERVO_SETTLE_S = 6.0
+# Re-measured 2026-07-31 on the current 25kg servo/mount via measure_settle.py
+# (narrow safe range 115-160): worst confirmed settle across PAN and TILT was
+# 4.6s, with one TILT run inconclusive right at the noise floor edge at 5s.
+# 6.9s = 4.6s x1.5 margin.
+SERVO_SETTLE_S = 6.9
 
 # Hard per-shot dwell cap. Raised to 3s for early live testing so a human
 # can actually observe/measure the pulse (multimeter, LED) before wiring

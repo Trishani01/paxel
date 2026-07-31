@@ -8,7 +8,7 @@ from fire_control import FireController, FireFault, FIRE_CONF_GATE, SERVO_SETTLE
 log = logging.getLogger("detect_and_aim")
 
 # --- config ---
-MODEL = "test_images/best.pt"
+MODEL = "../weights/best.pt"   # fixed 2026-07-31: stale path from pre-merge ~/orchard layout
 FRAME = "/home/pi/orchard/frame.jpg"
 MODEL_CONF = 0.25    # YOLO inference threshold -- distinct from FIRE_CONF_GATE
                       # (fire_control.py), which is re-checked again at fire time

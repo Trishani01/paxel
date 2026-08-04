@@ -14,6 +14,15 @@ MODEL_CONF = 0.25    # YOLO inference threshold -- distinct from FIRE_CONF_GATE
                       # (fire_control.py), which is re-checked again at fire time
 LOW_BIAS = 0.8        # aim toward crown, not box center
 
+# Fire-time re-check must be validated by a detection of the SAME target,
+# not just any confident box anywhere in the new frame. After aim() moves
+# the servos, the camera is now pointed at where the target should be, so
+# a genuine re-detection of it should land near frame center -- a confident
+# box far from center at that point is a different object (bug found live
+# 2026-08-04: re-check picked up a recurring edge-of-frame detection and
+# fired on its confidence while aiming at the original, unrelated box).
+RECHECK_CENTER_TOLERANCE_FRAC = 0.35   # fraction of min(w,h) from center
+
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 PAN_MIN, PAN_MAX = 5, 175
 TILT_MIN, TILT_MAX = 115, 160   # HARD LIMIT confirmed 2026-07-31: never pass
@@ -70,11 +79,22 @@ def pixel_to_angles(x, y, w, h):
     return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
 
 
-def best_detection():
+def best_detection(near_center=False):
     """Fresh capture + inference, every call. Returns (conf, pan, tilt) for
-    the highest-confidence box, or None if nothing cleared MODEL_CONF. Used
-    both for the initial aim point and for the fresh re-check after settle
-    -- it never reuses a previous frame."""
+    the highest-confidence qualifying box, or None if nothing qualifies.
+    Never reuses a previous frame.
+
+    near_center=False (default): highest-confidence box anywhere, clearing
+    MODEL_CONF. Used for the initial search (find_target()), where the
+    target's position in frame is unknown.
+
+    near_center=True: only considers boxes whose center falls within
+    RECHECK_CENTER_TOLERANCE_FRAC of frame center, highest-confidence among
+    those, or None if none qualify. Used for the fire-time re-check --
+    after aim() has already pointed the camera at the target, a genuine
+    re-detection of it should be near center; a confident box elsewhere in
+    frame is a different object and must not be allowed to validate firing
+    at the original aim point."""
     img = capture()
     h, w = img.shape[:2]
     results = model(img, imgsz=640, conf=MODEL_CONF, verbose=False)
@@ -82,7 +102,22 @@ def best_detection():
     if len(boxes) == 0:
         return None
 
-    best = max(boxes, key=lambda b: float(b.conf[0]))
+    candidates = boxes
+    if near_center:
+        cx, cy = w / 2, h / 2
+        max_dist = RECHECK_CENTER_TOLERANCE_FRAC * min(w, h)
+
+        def near(b):
+            x1, y1, x2, y2 = [float(v) for v in b.xyxy[0]]
+            bx, by = (x1 + x2) / 2, (y1 + y2) / 2
+            return ((bx - cx) ** 2 + (by - cy) ** 2) ** 0.5 <= max_dist
+
+        candidates = [b for b in boxes if near(b)]
+        if not candidates:
+            log.info("re-check: %d box(es) in frame but none within center tolerance", len(boxes))
+            return None
+
+    best = max(candidates, key=lambda b: float(b.conf[0]))
     x1, y1, x2, y2 = [float(v) for v in best.xyxy[0]]
     conf = float(best.conf[0])
 
@@ -148,7 +183,7 @@ def run_one_shot(controller):
         aim(pan, tilt)
         time.sleep(SERVO_SETTLE_S)
 
-        recheck = best_detection()
+        recheck = best_detection(near_center=True)
         if recheck is None:
             controller.abort_aim("no detection on fresh re-check")
             return False

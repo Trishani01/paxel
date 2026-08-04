@@ -49,7 +49,7 @@ def main():
         aim(pan, tilt)
         time.sleep(SERVO_SETTLE_S)
 
-        recheck = best_detection()
+        recheck = best_detection(near_center=True)
         if recheck is None:
             controller.abort_aim("no detection on fresh re-check")
             log.info("target lost on fresh re-check, aborted")

@@ -25,6 +25,45 @@ FIRE_SIGNAL = "/tmp/fire_now"
 ABORT_SIGNAL = "/tmp/fire_abort"
 WAIT_TIMEOUT_S = 120.0
 
+# Pattern-fire: after the gated shot fires, nudge pan by a small step and
+# fire again, twice more -- operator-requested 2026-08-07 to cover a small
+# area around the identified target instead of a single point. Each step is
+# in SERVO DEGREES, not mm: no reliable standoff distance was available to
+# convert mm to degrees, so these are a conservative first guess (~2mm and
+# ~-22mm respectively at a rough assumed 30cm standoff, direction assumed
+# NOT verified) -- calibrate PATTERN_STEP2_DEG/PATTERN_STEP3_DEG from the
+# real-world mark spacing this run produces before trusting the numbers.
+# Steps are relative to the PREVIOUS shot's position (cumulative), matching
+# "fire, move 2mm right, fire, move 22mm left, fire".
+PATTERN_STEP2_DEG = 0.4
+PATTERN_STEP3_DEG = -4.2
+
+
+def _pattern_fire_remaining(controller, last_pan, last_tilt, dwell):
+    """Shots 2 and 3 of the pattern: move by a step, settle, fresh
+    confidence check at the new position, fire if it still passes -- same
+    settle+re-check discipline as the first shot, just no wait-for-signal
+    gate (the operator already gave the go-ahead for the whole pattern)."""
+    pan = last_pan
+    for i, step in enumerate((PATTERN_STEP2_DEG, PATTERN_STEP3_DEG), start=2):
+        pan = pan + step
+        aim(pan, last_tilt)
+        time.sleep(SERVO_SETTLE_S)
+
+        check = best_detection(near_center=True, ref_pan=pan, ref_tilt=last_tilt)
+        if check is None:
+            log.info("pattern shot %d/3: no detection at pan=%.1f, stopping pattern", i, pan)
+            return
+        conf, _, _ = check
+
+        controller.arm()
+        controller.begin_aim()
+        fired = controller.trigger(conf, dwell_s=dwell)
+        log.info("pattern shot %d/3 at pan=%.1f (step=%.1fdeg): %s",
+                  i, pan, step, "fired" if fired else "gate failed")
+        if not fired:
+            return
+
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -32,6 +71,9 @@ def main():
     p.add_argument("--dwell", type=float, default=MAX_DWELL_S)
     p.add_argument("--start-pan", type=float, default=PAN_CENTER)
     p.add_argument("--start-tilt", type=float, default=TILT_CENTER)
+    p.add_argument("--pattern", action="store_true",
+                    help="After the gated shot, fire twice more at pan offsets PATTERN_STEP2_DEG "
+                         "and PATTERN_STEP3_DEG (cumulative) from it.")
     args = p.parse_args()
 
     for f in (FIRE_SIGNAL, ABORT_SIGNAL):
@@ -80,7 +122,13 @@ def main():
             if os.path.exists(FIRE_SIGNAL):
                 os.remove(FIRE_SIGNAL)
                 fired = controller.trigger(final_conf, dwell_s=args.dwell)
-                log.info("shot fired" if fired else "gate failed at fire time")
+                shot_label = "1/3" if args.pattern else "1/1"
+                if fired:
+                    log.info("shot %s fired", shot_label)
+                else:
+                    log.info("gate failed at fire time")
+                if fired and args.pattern:
+                    _pattern_fire_remaining(controller, fresh_pan, fresh_tilt, args.dwell)
                 return
             time.sleep(0.2)
             waited += 0.2

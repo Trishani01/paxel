@@ -16,7 +16,7 @@ import logging
 import os
 import time
 
-from detect_and_aim import find_target, aim, best_detection, SERVO_SETTLE_S
+from detect_and_aim import find_target, aim, best_detection, SERVO_SETTLE_S, PAN_CENTER, TILT_CENTER
 from fire_control import FireController, MAX_DWELL_S
 
 log = logging.getLogger("find_and_wait_fire")
@@ -30,13 +30,15 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     p = argparse.ArgumentParser()
     p.add_argument("--dwell", type=float, default=MAX_DWELL_S)
+    p.add_argument("--start-pan", type=float, default=PAN_CENTER)
+    p.add_argument("--start-tilt", type=float, default=TILT_CENTER)
     args = p.parse_args()
 
     for f in (FIRE_SIGNAL, ABORT_SIGNAL):
         if os.path.exists(f):
             os.remove(f)
 
-    detection = find_target()
+    detection = find_target(args.start_pan, args.start_tilt)
     if detection is None:
         log.info("no detection anywhere in scan, nothing to arm for")
         return

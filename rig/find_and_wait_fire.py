@@ -120,6 +120,9 @@ def main():
     p.add_argument("--pattern", action="store_true",
                     help="After each target's gated shot, fire twice more at pan offsets "
                          "PATTERN_STEP2_DEG and PATTERN_STEP3_DEG (cumulative) from it.")
+    p.add_argument("--single", action="store_true",
+                    help="Fire only the single highest-confidence target found, ignore the rest "
+                         "-- for focused calibration shots instead of area coverage.")
     args = p.parse_args()
 
     for f in (FIRE_SIGNAL, ABORT_SIGNAL):
@@ -130,6 +133,12 @@ def main():
     if not targets:
         log.info("no detection anywhere in scan, nothing to arm for")
         return
+
+    if args.single:
+        best = max(targets, key=lambda t: t[0])
+        log.info("--single: keeping only the highest-confidence target (conf=%.2f), dropping %d other(s)",
+                  best[0], len(targets) - 1)
+        targets = [best]
 
     log.info("FOUND %d target(s) -- waiting up to %.0fs for fire signal (%s) or abort (%s)",
               len(targets), WAIT_TIMEOUT_S, FIRE_SIGNAL, ABORT_SIGNAL)

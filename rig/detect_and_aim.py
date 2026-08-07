@@ -39,11 +39,13 @@ PAN_CENTER, TILT_CENTER = 90, 145   # TILT_CENTER=145: search-from-level default
                                      # plate) remain confirmed unsafe.
 HFOV, VFOV = 16.4, 9.2
 
-# Search scan: if center doesn't find anything, sweep this grid before giving
-# up. Coarse settle only (SCAN_SETTLE_S) -- these positions are for FINDING a
+# Search scan: if center doesn't find anything, sweep pan left/right at the
+# SAME tilt before giving up -- changed 2026-08-07 from a full pan+tilt grid
+# to pan-only, since the operator sets start_tilt to the height the target
+# should already be at; only the horizontal position needs searching.
+# Coarse settle only (SCAN_SETTLE_S) -- these positions are for FINDING a
 # candidate, not firing. Whatever position the scan lands on still goes
 # through the full SERVO_SETTLE_S + fresh re-check + gate before any fire.
-SCAN_TILT_RANGE = range(120, 161, 10)   # 120..160, within the 115-160 hard limits
 SCAN_PAN_RANGE = range(70, 111, 10)     # PAN_CENTER=90 +/- 20
 SCAN_SETTLE_S = 1.0
 
@@ -157,9 +159,9 @@ def aim(pan, tilt):
 def find_target(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
     """
     Try (start_pan, start_tilt) first (fast path). If nothing clears
-    MODEL_CONF there, sweep SCAN_TILT_RANGE x SCAN_PAN_RANGE with a short
-    settle -- this is a search for a candidate, not a fire position, so
-    SCAN_SETTLE_S is NOT held to the same safety standard as
+    MODEL_CONF there, sweep SCAN_PAN_RANGE left/right at the SAME start_tilt
+    with a short settle -- this is a search for a candidate, not a fire
+    position, so SCAN_SETTLE_S is NOT held to the same safety standard as
     SERVO_SETTLE_S. Whatever position finds a target still goes through the
     full settle+re-check+gate before firing.
     """
@@ -170,15 +172,14 @@ def find_target(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
     if detection is not None:
         return detection
 
-    log.info("no detection at center, scanning grid")
-    for tilt in SCAN_TILT_RANGE:
-        for pan in SCAN_PAN_RANGE:
-            aim(pan, tilt)
-            time.sleep(SCAN_SETTLE_S)
-            detection = best_detection(ref_pan=pan, ref_tilt=tilt)
-            if detection is not None:
-                log.info("scan hit at grid pan=%d tilt=%d", pan, tilt)
-                return detection
+    log.info("no detection at center, scanning pan left/right at tilt=%.1f", start_tilt)
+    for pan in SCAN_PAN_RANGE:
+        aim(pan, start_tilt)
+        time.sleep(SCAN_SETTLE_S)
+        detection = best_detection(ref_pan=pan, ref_tilt=start_tilt)
+        if detection is not None:
+            log.info("scan hit at pan=%d tilt=%.1f", pan, start_tilt)
+            return detection
     return None
 
 

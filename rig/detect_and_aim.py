@@ -116,18 +116,21 @@ PAN_PARALLAX_DEG = math.degrees(math.atan(PAN_LATERAL_OFFSET_CM / STANDOFF_CM))
 # baseline. Re-derived after the parallax-compounding bug fix + pan
 # parallax model: two shots landed within 2.5mm of target (both axes) --
 # +0.25deg applied. Next shot still landed 1cm low -> another +1.0deg
-# added on top (total +1.25).
-TILT_EMPIRICAL_TRIM_DEG = 1.25
+# added on top (total +1.25). Then operator manually walked a live target
+# in via direct fixed-angle commands (char_test.py --pan/--tilt) to a
+# confirmed hit at pan=114.0/tilt=126.0, while the detection pipeline's
+# nozzle_fire_angle() for that same physical target had computed pan=112.0/
+# tilt=117.7 -- a clean, ground-truth residual of pan +2.0deg, tilt +8.3deg,
+# added on top here (total tilt +9.55). Tilt residual this large suggests
+# STANDOFF_CM (still an unverified 5.0cm guess) is significantly wrong for
+# this real setup -- worth re-deriving the physics constant properly next,
+# rather than continuing to stack empirical trim indefinitely.
+TILT_EMPIRICAL_TRIM_DEG = 9.55
 
-# See TILT_EMPIRICAL_TRIM_DEG above -- same live-calibration caveats apply.
-# RESET to 0 2026-08-07 alongside PAN_PARALLAX_DEG above -- the prior
-# +3.0deg flat trim was compensating for the same real effect PAN_PARALLAX_DEG
-# now models properly (they landed within 0.5deg of each other by
-# coincidence, which is a reassuring sanity check, not a reason to add both).
-# Re-derived after the parallax-compounding bug fix: target was 2.5mm left
-# of a shot -> +0.25deg applied (increasing pan moves the aim LEFT).
+# See TILT_EMPIRICAL_TRIM_DEG above -- same live-calibration caveats apply,
+# including the ground-truth +2.0deg residual folded in here (total +2.25).
 # Positive = correct a target that landed too far right.
-PAN_EMPIRICAL_TRIM_DEG = 0.25
+PAN_EMPIRICAL_TRIM_DEG = 2.25
 
 kit = ServoKit(channels=16)
 model = YOLO(MODEL)

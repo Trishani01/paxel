@@ -94,6 +94,18 @@ CAM_ALONG_AXIS_CM = 11.0
 CAM_PERPENDICULAR_CM = 3.25
 TILT_PARALLAX_DEG = math.degrees(math.atan(CAM_PERPENDICULAR_CM / (STANDOFF_CM + CAM_ALONG_AXIS_CM)))
 
+# Pan-axis geometric offset (nozzle tip vs its true pan rotation axis) --
+# separate from camera-nozzle parallax above, and NOT previously modeled
+# (old notes assumed "no pan offset", which this measurement contradicts).
+# Measured 2026-08-07 via a fixed-angle, no-camera shot (char_test.py
+# --pan 90 --tilt 125): at exactly 0.9cm standoff, a direct pan=90 command
+# landed 0.3cm right of true center, no detection noise involved. Modeled
+# the same way as the tilt parallax -- atan(offset/standoff) -- so it
+# scales correctly at whatever the real firing distance turns out to be,
+# instead of a flat degrees guess that would be wrong at a different range.
+PAN_LATERAL_OFFSET_CM = 0.3
+PAN_PARALLAX_DEG = math.degrees(math.atan(PAN_LATERAL_OFFSET_CM / STANDOFF_CM))
+
 # Empirical trim on top of the physics-model parallax above, from live
 # fire-and-measure iteration -- NOT derived, measured, and NOT distance-
 # calibrated (no reliable standoff was available to convert cm to degrees
@@ -107,9 +119,13 @@ TILT_PARALLAX_DEG = math.degrees(math.atan(CAM_PERPENDICULAR_CM / (STANDOFF_CM +
 TILT_EMPIRICAL_TRIM_DEG = 0.0
 
 # See TILT_EMPIRICAL_TRIM_DEG above -- same live-calibration caveats apply.
+# RESET to 0 2026-08-07 alongside PAN_PARALLAX_DEG above -- the prior
+# +3.0deg flat trim was compensating for the same real effect PAN_PARALLAX_DEG
+# now models properly (they landed within 0.5deg of each other by
+# coincidence, which is a reassuring sanity check, not a reason to add both).
 # Positive = correct a target that landed too far right (increasing pan
 # moves the aim LEFT, per the inverted pan convention).
-PAN_EMPIRICAL_TRIM_DEG = 3.0
+PAN_EMPIRICAL_TRIM_DEG = 0.0
 
 kit = ServoKit(channels=16)
 model = YOLO(MODEL)
@@ -156,7 +172,7 @@ def nozzle_fire_angle(camera_pan, camera_tilt):
     not feed this back into pixel_to_angles' ref_pan/ref_tilt, and don't
     re-check confidence from here (the camera itself is no longer centered
     on the target after this shift, by design)."""
-    pan = camera_pan + PAN_EMPIRICAL_TRIM_DEG
+    pan = camera_pan + PAN_PARALLAX_DEG + PAN_EMPIRICAL_TRIM_DEG
     tilt = camera_tilt + TILT_PARALLAX_DEG + TILT_EMPIRICAL_TRIM_DEG
     return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
 

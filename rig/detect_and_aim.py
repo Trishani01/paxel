@@ -302,11 +302,16 @@ def find_targets(start_pan=PAN_CENTER, start_tilt=TILT_CENTER, wide_scan=True):
             time.sleep(SCAN_SETTLE_S)
             record(best_detection(ref_pan=pan, ref_tilt=tilt))
 
-    sweep_pan(start_tilt)
-    if not found:
-        dropped_tilt = clamp(start_tilt - SCAN_TILT_DROP_DEG, TILT_MIN, TILT_MAX)
-        log.info("nothing at tilt=%.1f, trying tilt=%.1f", start_tilt, dropped_tilt)
-        sweep_pan(dropped_tilt)
+    tilts = list(dict.fromkeys([
+        clamp(start_tilt, TILT_MIN, TILT_MAX),
+        clamp(start_tilt - SCAN_TILT_DROP_DEG, TILT_MIN, TILT_MAX),
+        clamp(start_tilt + SCAN_TILT_DROP_DEG, TILT_MIN, TILT_MAX),
+    ]))
+    for tilt in tilts:
+        sweep_pan(tilt)
+        if found:
+            break
+        log.info("nothing at tilt=%.1f, trying next tilt level", tilt)
 
     log.info("scan complete: %d distinct target(s) found", len(found))
     return found

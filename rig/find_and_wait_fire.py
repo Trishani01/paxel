@@ -42,30 +42,24 @@ PATTERN_STEP3_DEG = -4.2
 
 
 def _settle_and_refine(pan, tilt):
-    """Two settle+re-check passes at (pan, tilt), converging the CAMERA on
-    the target (same logic as run_one_shot()) -- NOT the nozzle-fire angle
-    yet. Returns (final_conf, camera_pan, camera_tilt) or None if the
-    target is lost at either check. Caller must run the result through
-    nozzle_fire_angle() before aim()-ing there to actually fire: applying
-    the parallax offset here and feeding it back as a ref_pan/ref_tilt
-    would compound every iteration instead of converging (bug found live
-    2026-08-07)."""
+    """ONE settle+re-check pass at (pan, tilt), converging the CAMERA on
+    the target -- NOT the nozzle-fire angle yet. Returns (conf, camera_pan,
+    camera_tilt) or None if the target is lost. Caller must run the result
+    through nozzle_fire_angle() before aim()-ing there to actually fire.
+
+    Simplified from two passes to one 2026-08-07: the second pass was
+    losing the target far more often than the first even when the first
+    found it well-centered -- real detection noise (night lighting/flash),
+    not an aiming problem, so a second check was mostly just costing shots
+    rather than adding precision."""
     aim(pan, tilt)
     time.sleep(SERVO_SETTLE_S)
 
-    recheck = best_detection(near_center=True, ref_pan=pan, ref_tilt=tilt)
-    if recheck is None:
+    check = best_detection(near_center=True, ref_pan=pan, ref_tilt=tilt)
+    if check is None:
         return None
-    _, fresh_pan, fresh_tilt = recheck
-
-    aim(fresh_pan, fresh_tilt)
-    time.sleep(SERVO_SETTLE_S)
-
-    final = best_detection(near_center=True, ref_pan=fresh_pan, ref_tilt=fresh_tilt)
-    if final is None:
-        return None
-    final_conf, _, _ = final
-    return final_conf, fresh_pan, fresh_tilt
+    conf, fresh_pan, fresh_tilt = check
+    return conf, fresh_pan, fresh_tilt
 
 
 def _pattern_fire_remaining(controller, last_pan, last_tilt, dwell):

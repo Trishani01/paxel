@@ -58,6 +58,13 @@ CAM_ALONG_AXIS_CM = 11.0
 CAM_PERPENDICULAR_CM = 1.5
 TILT_PARALLAX_DEG = math.degrees(math.atan(CAM_PERPENDICULAR_CM / (STANDOFF_CM + CAM_ALONG_AXIS_CM)))
 
+# Empirical trim on top of the physics-model parallax above, from live
+# fire-and-measure iteration -- NOT derived, measured. 2026-08-07: after the
+# ref_pan/ref_tilt fix, a shot landed ~0.5cm high of leaf center; operator
+# call was "lower slightly". Small negative nudge, refine further from the
+# next shot's measured offset rather than assuming this is dialed in.
+TILT_EMPIRICAL_TRIM_DEG = -0.5
+
 kit = ServoKit(channels=16)
 model = YOLO(MODEL)
 
@@ -83,7 +90,7 @@ def pixel_to_angles(x, y, w, h, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
     already moved) computed a wrong absolute angle -- off by exactly however
     far the real camera position was from PAN_CENTER/TILT_CENTER."""
     pan  = ref_pan  - ((x - w/2) / w) * HFOV
-    tilt = ref_tilt - ((y - h/2) / h) * VFOV + TILT_PARALLAX_DEG
+    tilt = ref_tilt - ((y - h/2) / h) * VFOV + TILT_PARALLAX_DEG + TILT_EMPIRICAL_TRIM_DEG
     return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
 
 

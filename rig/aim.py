@@ -5,8 +5,8 @@ kit = ServoKit(channels=16)
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 
 PAN_MIN, PAN_MAX = 5, 175
-TILT_MIN, TILT_MAX = 115, 160   # HARD LIMIT confirmed 2026-07-31: never pass
-                                  # under 115. 125 = level. Range above 125 UNTESTED.
+TILT_MIN, TILT_MAX = 100, 160   # HARD LIMIT lowered 115->100 2026-08-07 per explicit
+                                  # operator instruction (see detect_and_aim.py). 125 = level.
 
 def clamp(v, lo, hi):
     return max(lo, min(hi, v))

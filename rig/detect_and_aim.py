@@ -25,8 +25,12 @@ RECHECK_CENTER_TOLERANCE_FRAC = 0.35   # fraction of min(w,h) from center
 
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 PAN_MIN, PAN_MAX = 5, 175
-TILT_MIN, TILT_MAX = 115, 160   # HARD LIMIT confirmed 2026-07-31: never pass
-                                  # under 115. 125 = level. Range above 125 UNTESTED.
+TILT_MIN, TILT_MAX = 100, 160   # HARD LIMIT lowered 115->100 2026-08-07 per explicit
+                                  # operator instruction, after 115 was confirmed
+                                  # 2026-07-31 via incremental hand-held testing. 100-115
+                                  # NOT verified the same careful way -- operator's direct
+                                  # call, made with full awareness of the prior servo
+                                  # failure history in this range. 125 = level.
                                   # Narrow on purpose -- widen only after more
                                   # of the range is mapped the same cautious way.
 PAN_CENTER, TILT_CENTER = 90, 145   # TILT_CENTER=145: search-from-level default

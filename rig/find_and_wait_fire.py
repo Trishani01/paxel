@@ -51,14 +51,24 @@ def main():
         aim(pan, tilt)
         time.sleep(SERVO_SETTLE_S)
 
-        recheck = best_detection(near_center=True)
+        recheck = best_detection(near_center=True, ref_pan=pan, ref_tilt=tilt)
         if recheck is None:
             controller.abort_aim("no detection on fresh re-check")
             log.info("target lost on fresh re-check, aborted")
             return
-        fresh_conf, _, _ = recheck
+        _, fresh_pan, fresh_tilt = recheck
+
+        aim(fresh_pan, fresh_tilt)
+        time.sleep(SERVO_SETTLE_S)
+
+        final = best_detection(near_center=True, ref_pan=fresh_pan, ref_tilt=fresh_tilt)
+        if final is None:
+            controller.abort_aim("no detection on final re-check")
+            log.info("target lost on final re-check, aborted")
+            return
+        final_conf, _, _ = final
         log.info("AIMED pan=%.1f tilt=%.1f conf=%.2f -- waiting up to %.0fs for fire signal (%s) or abort (%s)",
-                  pan, tilt, fresh_conf, WAIT_TIMEOUT_S, FIRE_SIGNAL, ABORT_SIGNAL)
+                  fresh_pan, fresh_tilt, final_conf, WAIT_TIMEOUT_S, FIRE_SIGNAL, ABORT_SIGNAL)
 
         waited = 0.0
         while waited < WAIT_TIMEOUT_S:
@@ -69,7 +79,7 @@ def main():
                 return
             if os.path.exists(FIRE_SIGNAL):
                 os.remove(FIRE_SIGNAL)
-                fired = controller.trigger(fresh_conf, dwell_s=args.dwell)
+                fired = controller.trigger(final_conf, dwell_s=args.dwell)
                 log.info("shot fired" if fired else "gate failed at fire time")
                 return
             time.sleep(0.2)

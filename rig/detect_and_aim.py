@@ -73,16 +73,29 @@ def capture():
     return cv2.imread(FRAME)
 
 
-def pixel_to_angles(x, y, w, h):
-    pan  = PAN_CENTER  - ((x - w/2) / w) * HFOV
-    tilt = TILT_CENTER - ((y - h/2) / h) * VFOV + TILT_PARALLAX_DEG
+def pixel_to_angles(x, y, w, h, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
+    """Converts a pixel offset to an absolute pan/tilt. ref_pan/ref_tilt is
+    where the camera actually was pointed when the frame was captured --
+    NOT necessarily PAN_CENTER/TILT_CENTER. Bug found live 2026-08-07: this
+    used to hardcode PAN_CENTER/TILT_CENTER as the reference regardless of
+    the camera's real position, so every scan-grid hit (and every
+    --start-tilt search, and every fire-time re-check after the servo had
+    already moved) computed a wrong absolute angle -- off by exactly however
+    far the real camera position was from PAN_CENTER/TILT_CENTER."""
+    pan  = ref_pan  - ((x - w/2) / w) * HFOV
+    tilt = ref_tilt - ((y - h/2) / h) * VFOV + TILT_PARALLAX_DEG
     return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
 
 
-def best_detection(near_center=False):
+def best_detection(near_center=False, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
     """Fresh capture + inference, every call. Returns (conf, pan, tilt) for
     the highest-confidence qualifying box, or None if nothing qualifies.
     Never reuses a previous frame.
+
+    ref_pan/ref_tilt MUST be the pan/tilt the camera is actually sitting at
+    right now (i.e. whatever the last aim() call used) -- see
+    pixel_to_angles(). Defaults to PAN_CENTER/TILT_CENTER only because
+    that's correct for the very first call before any aim() has happened.
 
     near_center=False (default): highest-confidence box anywhere, clearing
     MODEL_CONF. Used for the initial search (find_target()), where the
@@ -123,9 +136,9 @@ def best_detection(near_center=False):
 
     target_x = (x1 + x2) / 2
     target_y = y1 + LOW_BIAS * (y2 - y1)
-    pan, tilt = pixel_to_angles(target_x, target_y, w, h)
-    log.info("detection conf=%.2f box=(%.0f,%.0f)-(%.0f,%.0f) -> pan=%.1f tilt=%.1f",
-              conf, x1, y1, x2, y2, pan, tilt)
+    pan, tilt = pixel_to_angles(target_x, target_y, w, h, ref_pan, ref_tilt)
+    log.info("detection conf=%.2f box=(%.0f,%.0f)-(%.0f,%.0f) ref=(%.1f,%.1f) -> pan=%.1f tilt=%.1f",
+              conf, x1, y1, x2, y2, ref_pan, ref_tilt, pan, tilt)
     return conf, pan, tilt
 
 
@@ -146,7 +159,7 @@ def find_target(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
     start_tilt = clamp(start_tilt, TILT_MIN, TILT_MAX)
     aim(start_pan, start_tilt)
     time.sleep(SCAN_SETTLE_S)
-    detection = best_detection()
+    detection = best_detection(ref_pan=start_pan, ref_tilt=start_tilt)
     if detection is not None:
         return detection
 
@@ -155,7 +168,7 @@ def find_target(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
         for pan in SCAN_PAN_RANGE:
             aim(pan, tilt)
             time.sleep(SCAN_SETTLE_S)
-            detection = best_detection()
+            detection = best_detection(ref_pan=pan, ref_tilt=tilt)
             if detection is not None:
                 log.info("scan hit at grid pan=%d tilt=%d", pan, tilt)
                 return detection
@@ -166,8 +179,18 @@ def run_one_shot(controller, start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
     """
     Single-shot cycle: find a target (start_pan/start_tilt, then scan) ->
     arm -> aim -> wait out the worst-case settle time -> re-detect from a
-    FRESH capture (not the frame used to choose the aim point) -> trigger,
-    which re-validates FIRE_CONF_GATE itself against that fresh confidence.
+    FRESH capture (not the frame used to choose the aim point), correctly
+    referenced against where the camera actually is -> re-aim to that
+    refined position -> settle again -> final fresh check -> trigger, which
+    re-validates FIRE_CONF_GATE itself against that final confidence.
+
+    Two settle+re-check passes, not one: the first re-check's pixel offset
+    is converted to an absolute angle relative to the initial aim point, so
+    it's a refinement, not necessarily dead-on -- firing needs one more
+    settle+check at the refined position rather than trusting that
+    refinement blindly (bug found live 2026-08-07: firing used to happen at
+    the ORIGINAL aim point, discarding the re-check's own refined position
+    entirely).
 
     Always leaves the controller DISARMED on return. Returns True if a shot
     was fired, False if there was no target anywhere in the scan or the gate
@@ -185,13 +208,22 @@ def run_one_shot(controller, start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
         aim(pan, tilt)
         time.sleep(SERVO_SETTLE_S)
 
-        recheck = best_detection(near_center=True)
+        recheck = best_detection(near_center=True, ref_pan=pan, ref_tilt=tilt)
         if recheck is None:
             controller.abort_aim("no detection on fresh re-check")
             return False
-        fresh_conf, _, _ = recheck
+        _, fresh_pan, fresh_tilt = recheck
 
-        return controller.trigger(fresh_conf, dwell_s=MAX_DWELL_S)
+        aim(fresh_pan, fresh_tilt)
+        time.sleep(SERVO_SETTLE_S)
+
+        final = best_detection(near_center=True, ref_pan=fresh_pan, ref_tilt=fresh_tilt)
+        if final is None:
+            controller.abort_aim("no detection on final re-check")
+            return False
+        final_conf, _, _ = final
+
+        return controller.trigger(final_conf, dwell_s=MAX_DWELL_S)
     finally:
         if controller.state != "DISARMED":
             controller.disarm("end of shot cycle")

@@ -39,21 +39,25 @@ PAN_CENTER, TILT_CENTER = 90, 145   # TILT_CENTER=145: search-from-level default
                                      # plate) remain confirmed unsafe.
 HFOV, VFOV = 16.4, 9.2
 
-# Search scan: if center doesn't find anything, sweep pan right then left at
-# the SAME tilt before giving up -- changed 2026-08-07 from a full pan+tilt
-# grid to pan-only, since the operator sets start_tilt to the height the
-# target should already be at; only the horizontal position needs searching.
-# If that whole pan sweep finds nothing, drop tilt by SCAN_TILT_DROP_DEG and
-# repeat the same pan sweep once before giving up entirely (also 2026-08-07,
-# night testing -- start_tilt alone doesn't always land in view).
-# Coarse settle only (SCAN_SETTLE_S) -- these positions are for FINDING a
-# candidate, not firing. Whatever position the scan lands on still goes
-# through the full SERVO_SETTLE_S + fresh re-check + gate before any fire.
-SCAN_PAN_RIGHT_DEG = 59   # PAN_CENTER + this, scanned first
-SCAN_PAN_LEFT_DEG = 50    # PAN_CENTER - this, scanned second
+# Search scan: sweeps pan across its FULL physical range (PAN_MIN..PAN_MAX)
+# at start_tilt, then again at a tilt dropped by SCAN_TILT_DROP_DEG (clamped
+# to TILT_MIN -- fine for this to land exactly on the hard limit, per
+# explicit operator instruction 2026-08-07, just never under it). Unlike
+# earlier versions, this does NOT stop at the first hit: it records every
+# detection across the whole scan (see find_targets()) so multiple weeds in
+# range can all be fired at, not just the first one found. Coarse settle
+# only (SCAN_SETTLE_S) -- these positions are for FINDING candidates, not
+# firing. Whatever positions are found still go through the full
+# SERVO_SETTLE_S + fresh re-check + gate before any fire.
 SCAN_PAN_STEP_DEG = 10
-SCAN_TILT_DROP_DEG = 10   # single fallback tilt, clamped to TILT_MIN
+SCAN_TILT_DROP_DEG = 20   # clamped to TILT_MIN -- may land exactly on it
 SCAN_SETTLE_S = 1.0
+
+# Two detections are treated as the SAME physical target (not fired at
+# twice) if their computed absolute pan/tilt are within this of each other.
+# Adjacent scan steps commonly re-detect the same weed from a slightly
+# different angle -- this is a coarse heuristic, not object tracking.
+DEDUP_TOLERANCE_DEG = 8.0
 
 # Camera-nozzle parallax (tilt plane only, no pan offset): camera sits
 # 1.5cm behind the nozzle along the tilt swing, 11cm behind it along the
@@ -162,50 +166,54 @@ def aim(pan, tilt):
     kit.servo[TILT].angle = tilt
 
 
-def _scan_pan_at_tilt(center_pan, tilt):
-    """Sweep right (center_pan + SCAN_PAN_RIGHT_DEG) first, then left
-    (center_pan - SCAN_PAN_LEFT_DEG), at a fixed tilt. Returns a detection
-    or None."""
-    right_stop = clamp(center_pan + SCAN_PAN_RIGHT_DEG, PAN_MIN, PAN_MAX)
-    left_stop = clamp(center_pan - SCAN_PAN_LEFT_DEG, PAN_MIN, PAN_MAX)
-    pans = list(range(int(center_pan), int(right_stop) + 1, SCAN_PAN_STEP_DEG)) + \
-           list(range(int(center_pan), int(left_stop) - 1, -SCAN_PAN_STEP_DEG))
-    for pan in pans:
-        aim(pan, tilt)
-        time.sleep(SCAN_SETTLE_S)
-        detection = best_detection(ref_pan=pan, ref_tilt=tilt)
-        if detection is not None:
-            log.info("scan hit at pan=%d tilt=%.1f", pan, tilt)
-            return detection
-    return None
+def find_targets(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
+    """
+    Full scan for ALL targets in range -- does NOT stop at the first hit.
+    Sweeps pan across its complete physical range (PAN_MIN..PAN_MAX) at
+    start_tilt, then repeats the same full pan sweep at a tilt dropped by
+    SCAN_TILT_DROP_DEG (clamped to TILT_MIN -- fine to land exactly on the
+    hard limit, never under it). Every detection is recorded, deduplicated
+    by DEDUP_TOLERANCE_DEG so the same physical weed seen from adjacent
+    scan angles isn't recorded twice.
+
+    Returns a list of (conf, pan, tilt), possibly empty. Coarse settle only
+    (SCAN_SETTLE_S) -- these are candidates, not fire positions. Every one
+    still goes through the full SERVO_SETTLE_S + fresh re-check + gate
+    before firing.
+    """
+    start_tilt = clamp(start_tilt, TILT_MIN, TILT_MAX)
+    dropped_tilt = clamp(start_tilt - SCAN_TILT_DROP_DEG, TILT_MIN, TILT_MAX)
+    found = []
+
+    def record(detection):
+        if detection is None:
+            return
+        conf, pan, tilt = detection
+        for _, p, t in found:
+            if abs(p - pan) < DEDUP_TOLERANCE_DEG and abs(t - tilt) < DEDUP_TOLERANCE_DEG:
+                return
+        found.append(detection)
+        log.info("target #%d recorded: conf=%.2f pan=%.1f tilt=%.1f", len(found), conf, pan, tilt)
+
+    for tilt in (start_tilt, dropped_tilt):
+        pans = list(dict.fromkeys(
+            list(range(int(start_pan), int(PAN_MAX) + 1, SCAN_PAN_STEP_DEG)) +
+            list(range(int(start_pan), int(PAN_MIN) - 1, -SCAN_PAN_STEP_DEG))
+        ))
+        for pan in pans:
+            aim(pan, tilt)
+            time.sleep(SCAN_SETTLE_S)
+            record(best_detection(ref_pan=pan, ref_tilt=tilt))
+
+    log.info("scan complete: %d distinct target(s) found", len(found))
+    return found
 
 
 def find_target(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
-    """
-    Try (start_pan, start_tilt) first (fast path). If nothing clears
-    MODEL_CONF there, sweep pan right then left at the SAME start_tilt. If
-    that whole sweep finds nothing, drop tilt by SCAN_TILT_DROP_DEG and
-    repeat the same pan sweep once more before giving up. Coarse settle
-    only (SCAN_SETTLE_S) throughout -- this is a search for a candidate,
-    not a fire position, so it's NOT held to the same safety standard as
-    SERVO_SETTLE_S. Whatever position finds a target still goes through the
-    full settle+re-check+gate before firing.
-    """
-    start_tilt = clamp(start_tilt, TILT_MIN, TILT_MAX)
-    aim(start_pan, start_tilt)
-    time.sleep(SCAN_SETTLE_S)
-    detection = best_detection(ref_pan=start_pan, ref_tilt=start_tilt)
-    if detection is not None:
-        return detection
-
-    log.info("no detection at center, scanning pan right then left at tilt=%.1f", start_tilt)
-    detection = _scan_pan_at_tilt(start_pan, start_tilt)
-    if detection is not None:
-        return detection
-
-    dropped_tilt = clamp(start_tilt - SCAN_TILT_DROP_DEG, TILT_MIN, TILT_MAX)
-    log.info("no detection in pan sweep, dropping tilt to %.1f and re-scanning", dropped_tilt)
-    return _scan_pan_at_tilt(start_pan, dropped_tilt)
+    """Back-compat single-target wrapper around find_targets() -- returns
+    the first-recorded detection, or None."""
+    targets = find_targets(start_pan, start_tilt)
+    return targets[0] if targets else None
 
 
 def run_one_shot(controller, start_pan=PAN_CENTER, start_tilt=TILT_CENTER):

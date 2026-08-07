@@ -59,10 +59,12 @@ FIRE_PIN_BCM = 18
 # 0.25-0.50, and false fires at the low end of that range were hitting bare
 # soil. This is deliberately separate from MODEL_CONF (the YOLO inference
 # cutoff in detect_and_aim.py, currently 0.25): that filters what the model
-# reports at all, this is a second, higher gate re-checked again at fire
-# time. Do not conflate the two, and do not treat this as a production
-# number.
-FIRE_CONF_GATE = 0.30
+# reports at all, this is a second gate re-checked again at fire time. Do
+# not conflate the two, and do not treat this as a production number.
+# Lowered to match MODEL_CONF 2026-08-07 per explicit operator instruction
+# during night testing (edge-of-frame, lower-confidence detections were
+# real weeds being rejected, not false positives).
+FIRE_CONF_GATE = 0.25
 
 # Worst-case servo settle time. MG996R has no position feedback, so this is
 # not a proof of settling, only an estimate.

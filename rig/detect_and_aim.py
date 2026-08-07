@@ -73,11 +73,23 @@ CAM_PERPENDICULAR_CM = 1.5
 TILT_PARALLAX_DEG = math.degrees(math.atan(CAM_PERPENDICULAR_CM / (STANDOFF_CM + CAM_ALONG_AXIS_CM)))
 
 # Empirical trim on top of the physics-model parallax above, from live
-# fire-and-measure iteration -- NOT derived, measured. 2026-08-07: after the
-# ref_pan/ref_tilt fix, a shot landed ~0.5cm high of leaf center; operator
-# call was "lower slightly". Small negative nudge, refine further from the
-# next shot's measured offset rather than assuming this is dialed in.
-TILT_EMPIRICAL_TRIM_DEG = -0.5
+# fire-and-measure iteration -- NOT derived, measured, and NOT distance-
+# calibrated (no reliable standoff was available to convert cm to degrees
+# properly -- these use a rough ~1deg/cm ratio from the one data point we
+# have). 2026-08-07 history:
+#   - After the ref_pan/ref_tilt fix, a shot landed ~0.5cm high of leaf
+#     center -> -0.5deg tilt trim applied.
+#   - A later shot (different target, multi-target scan run) landed ~2cm
+#     right and ~1cm high of its target -> +2.0deg pan trim added (see
+#     PAN_EMPIRICAL_TRIM_DEG below), and another -1.0deg tilt trim added
+#     here on top of the existing -0.5deg.
+# Keep refining both from each shot's measured offset -- not dialed in.
+TILT_EMPIRICAL_TRIM_DEG = -1.5
+
+# See TILT_EMPIRICAL_TRIM_DEG above -- same live-calibration caveats apply.
+# Positive = correct a target that landed too far right (increasing pan
+# moves the aim LEFT, per the inverted pan convention).
+PAN_EMPIRICAL_TRIM_DEG = 2.0
 
 kit = ServoKit(channels=16)
 model = YOLO(MODEL)
@@ -103,7 +115,7 @@ def pixel_to_angles(x, y, w, h, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
     --start-tilt search, and every fire-time re-check after the servo had
     already moved) computed a wrong absolute angle -- off by exactly however
     far the real camera position was from PAN_CENTER/TILT_CENTER."""
-    pan  = ref_pan  - ((x - w/2) / w) * HFOV
+    pan  = ref_pan  - ((x - w/2) / w) * HFOV + PAN_EMPIRICAL_TRIM_DEG
     tilt = ref_tilt - ((y - h/2) / h) * VFOV + TILT_PARALLAX_DEG + TILT_EMPIRICAL_TRIM_DEG
     return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
 

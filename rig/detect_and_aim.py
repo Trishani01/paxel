@@ -66,6 +66,10 @@ HFOV, VFOV = 16.4, 9.2
 # full SERVO_SETTLE_S + fresh re-check + gate before any fire.
 SCAN_PAN_STEP_DEG = 15
 SCAN_TILT_DROP_DEG = 20   # clamped to TILT_MIN -- may land exactly on it
+
+# find_targets(wide_scan=False) quick local check: start_pan +- this,
+# 3 points total, stops at first hit. Not the full sweep above.
+QUICK_SCAN_RADIUS_DEG = 15
 SCAN_SETTLE_S = 0.5
 
 # Two detections are treated as the SAME physical target (not fired at
@@ -206,11 +210,12 @@ def aim(pan, tilt):
 
 def find_targets(start_pan=PAN_CENTER, start_tilt=TILT_CENTER, wide_scan=True):
     """
-    wide_scan=False: just check (start_pan, start_tilt) and return whatever
-    single detection is there (or []) -- no pan sweep at all. For when the
-    target is known to be right at start_pan/start_tilt already ("under
-    your nose") and a multi-minute full-range search is wasted time.
-    2026-08-07, operator request during focused single-weed testing.
+    wide_scan=False: quick local check only -- start_pan, then +-
+    QUICK_SCAN_RADIUS_DEG either side (3 points total, not the full
+    PAN_MIN..PAN_MAX sweep). Stops at the first hit. For when the target is
+    known to be roughly at start_pan/start_tilt already ("under your
+    nose") and a multi-minute full-range search is wasted time. 2026-08-07,
+    operator request during focused single-weed testing.
 
     wide_scan=True (default): full scan for ALL targets in range -- does
     NOT stop at the first hit. Sweeps pan across its complete physical
@@ -231,10 +236,14 @@ def find_targets(start_pan=PAN_CENTER, start_tilt=TILT_CENTER, wide_scan=True):
     found = []
 
     if not wide_scan:
-        aim(start_pan, start_tilt)
-        time.sleep(SCAN_SETTLE_S)
-        detection = best_detection(ref_pan=start_pan, ref_tilt=start_tilt)
-        return [detection] if detection is not None else []
+        for pan in (start_pan, start_pan + QUICK_SCAN_RADIUS_DEG, start_pan - QUICK_SCAN_RADIUS_DEG):
+            pan = clamp(pan, PAN_MIN, PAN_MAX)
+            aim(pan, start_tilt)
+            time.sleep(SCAN_SETTLE_S)
+            detection = best_detection(ref_pan=pan, ref_tilt=start_tilt)
+            if detection is not None:
+                return [detection]
+        return []
 
     def record(detection):
         if detection is None:

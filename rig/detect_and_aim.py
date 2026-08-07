@@ -134,15 +134,17 @@ def aim(pan, tilt):
     kit.servo[TILT].angle = tilt
 
 
-def find_target():
+def find_target(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
     """
-    Try center first (fast path). If nothing clears MODEL_CONF there, sweep
-    SCAN_TILT_RANGE x SCAN_PAN_RANGE with a short settle -- this is a search
-    for a candidate, not a fire position, so SCAN_SETTLE_S is NOT held to
-    the same safety standard as SERVO_SETTLE_S. Whatever position finds a
-    target still goes through the full settle+re-check+gate before firing.
+    Try (start_pan, start_tilt) first (fast path). If nothing clears
+    MODEL_CONF there, sweep SCAN_TILT_RANGE x SCAN_PAN_RANGE with a short
+    settle -- this is a search for a candidate, not a fire position, so
+    SCAN_SETTLE_S is NOT held to the same safety standard as
+    SERVO_SETTLE_S. Whatever position finds a target still goes through the
+    full settle+re-check+gate before firing.
     """
-    aim(PAN_CENTER, TILT_CENTER)
+    start_tilt = clamp(start_tilt, TILT_MIN, TILT_MAX)
+    aim(start_pan, start_tilt)
     time.sleep(SCAN_SETTLE_S)
     detection = best_detection()
     if detection is not None:
@@ -160,18 +162,18 @@ def find_target():
     return None
 
 
-def run_one_shot(controller):
+def run_one_shot(controller, start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
     """
-    Single-shot cycle: find a target (center, then scan) -> arm -> aim ->
-    wait out the worst-case settle time -> re-detect from a FRESH capture
-    (not the frame used to choose the aim point) -> trigger, which
-    re-validates FIRE_CONF_GATE itself against that fresh confidence.
+    Single-shot cycle: find a target (start_pan/start_tilt, then scan) ->
+    arm -> aim -> wait out the worst-case settle time -> re-detect from a
+    FRESH capture (not the frame used to choose the aim point) -> trigger,
+    which re-validates FIRE_CONF_GATE itself against that fresh confidence.
 
     Always leaves the controller DISARMED on return. Returns True if a shot
     was fired, False if there was no target anywhere in the scan or the gate
     failed.
     """
-    detection = find_target()
+    detection = find_target(start_pan, start_tilt)
     if detection is None:
         log.info("no detection anywhere in scan, nothing to arm for")
         return False
@@ -250,6 +252,11 @@ def main():
                     help="--auto only: hard cap on total shots fired this session.")
     p.add_argument("--idle-timeout", type=float, default=40.0,
                     help="--auto only: end the session after this many seconds with no valid target.")
+    p.add_argument("--start-pan", type=float, default=PAN_CENTER,
+                    help="Pan angle tried first before falling back to the scan grid.")
+    p.add_argument("--start-tilt", type=float, default=TILT_CENTER,
+                    help="Tilt angle tried first before falling back to the scan grid. "
+                         "Clamped to TILT_MIN/TILT_MAX.")
     args = p.parse_args()
 
     if args.auto and not args.confirm_auto:
@@ -265,7 +272,7 @@ def main():
         if args.auto:
             run_auto_session(controller, args.idle_timeout, args.shots)
         else:
-            run_one_shot(controller)
+            run_one_shot(controller, args.start_pan, args.start_tilt)
     finally:
         controller.close()
 

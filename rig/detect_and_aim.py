@@ -115,8 +115,9 @@ PAN_PARALLAX_DEG = math.degrees(math.atan(PAN_LATERAL_OFFSET_CM / STANDOFF_CM))
 # physics constant, so it no longer means anything against the corrected
 # baseline. Re-derived after the parallax-compounding bug fix + pan
 # parallax model: two shots landed within 2.5mm of target (both axes) --
-# +0.25deg applied here to close the last bit (target was 2.5mm above).
-TILT_EMPIRICAL_TRIM_DEG = 0.25
+# +0.25deg applied. Next shot still landed 1cm low -> another +1.0deg
+# added on top (total +1.25).
+TILT_EMPIRICAL_TRIM_DEG = 1.25
 
 # See TILT_EMPIRICAL_TRIM_DEG above -- same live-calibration caveats apply.
 # RESET to 0 2026-08-07 alongside PAN_PARALLAX_DEG above -- the prior

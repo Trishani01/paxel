@@ -79,37 +79,37 @@ SCAN_SETTLE_S = 0.5
 DEDUP_TOLERANCE_DEG = 8.0
 
 # Camera-nozzle parallax (tilt plane only, no pan offset): camera sits
-# 1.5cm behind the nozzle along the tilt swing, 11cm behind it along the
+# CAM_PERPENDICULAR_CM above the nozzle vertically, 11cm behind it along the
 # beam axis. Correction = atan(perpendicular_offset / camera_to_target),
 # camera_to_target = standoff + along-axis offset. Valid at ~5cm standoff;
 # re-derive if standoff changes. Sign unverified -- confirm empirically
 # (predicted vs actual burn mark) before trusting at full power.
+# CAM_PERPENDICULAR_CM corrected 1.5->3.25cm 2026-08-07 per operator's
+# direct physical measurement -- the 1.5cm figure was wrong (stale from
+# before the rig was relocated), and the empirical tilt trim below was
+# reset to 0 at the same time since it had been compensating for the wrong
+# constant. Re-derive the trim fresh from here.
 STANDOFF_CM = 5.0
 CAM_ALONG_AXIS_CM = 11.0
-CAM_PERPENDICULAR_CM = 1.5
+CAM_PERPENDICULAR_CM = 3.25
 TILT_PARALLAX_DEG = math.degrees(math.atan(CAM_PERPENDICULAR_CM / (STANDOFF_CM + CAM_ALONG_AXIS_CM)))
 
 # Empirical trim on top of the physics-model parallax above, from live
 # fire-and-measure iteration -- NOT derived, measured, and NOT distance-
 # calibrated (no reliable standoff was available to convert cm to degrees
-# properly -- these use a rough ~1deg/cm ratio from the one data point we
-# have). 2026-08-07 history:
-#   - After the ref_pan/ref_tilt fix, a shot landed ~0.5cm high of leaf
-#     center -> -0.5deg tilt trim applied.
-#   - A later shot (different target, multi-target scan run) landed ~2cm
-#     right and ~1cm high of its target -> +2.0deg pan trim added (see
-#     PAN_EMPIRICAL_TRIM_DEG below), and another -1.0deg tilt trim added
-#     here on top of the existing -0.5deg.
-#   - Single-target calibration shot on the same weed, with the above
-#     trims applied, still landed ~1cm high and ~0.5cm right -> another
-#     -1.0deg tilt and +0.5deg pan added on top.
-# Keep refining both from each shot's measured offset -- not dialed in.
-TILT_EMPIRICAL_TRIM_DEG = -2.5
+# properly -- these use a rough ~1deg/cm ratio from the data points we
+# have). RESET to 0 2026-08-07 when CAM_PERPENDICULAR_CM was corrected
+# 1.5->3.25cm -- the prior -2.5deg had been compensating for the wrong
+# physics constant, so it no longer means anything against the corrected
+# baseline. Re-derive fresh from here; history prior to the reset (for
+# context only, do not add back): -0.5, then -1.0, then -1.0 (totaling
+# -2.5 against the old, wrong 1.5cm constant).
+TILT_EMPIRICAL_TRIM_DEG = 0.0
 
 # See TILT_EMPIRICAL_TRIM_DEG above -- same live-calibration caveats apply.
 # Positive = correct a target that landed too far right (increasing pan
 # moves the aim LEFT, per the inverted pan convention).
-PAN_EMPIRICAL_TRIM_DEG = 2.5
+PAN_EMPIRICAL_TRIM_DEG = 3.0
 
 kit = ServoKit(channels=16)
 model = YOLO(MODEL)

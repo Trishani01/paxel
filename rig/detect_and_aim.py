@@ -113,19 +113,20 @@ PAN_PARALLAX_DEG = math.degrees(math.atan(PAN_LATERAL_OFFSET_CM / STANDOFF_CM))
 # have). RESET to 0 2026-08-07 when CAM_PERPENDICULAR_CM was corrected
 # 1.5->3.25cm -- the prior -2.5deg had been compensating for the wrong
 # physics constant, so it no longer means anything against the corrected
-# baseline. Re-derive fresh from here; history prior to the reset (for
-# context only, do not add back): -0.5, then -1.0, then -1.0 (totaling
-# -2.5 against the old, wrong 1.5cm constant).
-TILT_EMPIRICAL_TRIM_DEG = 0.0
+# baseline. Re-derived after the parallax-compounding bug fix + pan
+# parallax model: two shots landed within 2.5mm of target (both axes) --
+# +0.25deg applied here to close the last bit (target was 2.5mm above).
+TILT_EMPIRICAL_TRIM_DEG = 0.25
 
 # See TILT_EMPIRICAL_TRIM_DEG above -- same live-calibration caveats apply.
 # RESET to 0 2026-08-07 alongside PAN_PARALLAX_DEG above -- the prior
 # +3.0deg flat trim was compensating for the same real effect PAN_PARALLAX_DEG
 # now models properly (they landed within 0.5deg of each other by
 # coincidence, which is a reassuring sanity check, not a reason to add both).
-# Positive = correct a target that landed too far right (increasing pan
-# moves the aim LEFT, per the inverted pan convention).
-PAN_EMPIRICAL_TRIM_DEG = 0.0
+# Re-derived after the parallax-compounding bug fix: target was 2.5mm left
+# of a shot -> +0.25deg applied (increasing pan moves the aim LEFT).
+# Positive = correct a target that landed too far right.
+PAN_EMPIRICAL_TRIM_DEG = 0.25
 
 kit = ServoKit(channels=16)
 model = YOLO(MODEL)

@@ -40,18 +40,20 @@ PAN_CENTER, TILT_CENTER = 90, 145   # TILT_CENTER=145: search-from-level default
 HFOV, VFOV = 16.4, 9.2
 
 # Search scan: sweeps pan across its FULL physical range (PAN_MIN..PAN_MAX)
-# at start_tilt, then again at a tilt dropped by SCAN_TILT_DROP_DEG (clamped
-# to TILT_MIN -- fine for this to land exactly on the hard limit, per
-# explicit operator instruction 2026-08-07, just never under it). Unlike
-# earlier versions, this does NOT stop at the first hit: it records every
-# detection across the whole scan (see find_targets()) so multiple weeds in
-# range can all be fired at, not just the first one found. Coarse settle
-# only (SCAN_SETTLE_S) -- these positions are for FINDING candidates, not
-# firing. Whatever positions are found still go through the full
-# SERVO_SETTLE_S + fresh re-check + gate before any fire.
-SCAN_PAN_STEP_DEG = 10
+# at start_tilt, recording every detection (not stopping at the first hit)
+# so multiple weeds can all be fired at. Only scans the second tilt
+# (dropped by SCAN_TILT_DROP_DEG, clamped to TILT_MIN -- fine to land
+# exactly on the hard limit, never under it) if the first tilt found
+# NOTHING at all -- speed optimization 2026-08-07, the common case is the
+# target is near start_tilt and a second full sweep is wasted time.
+# SCAN_PAN_STEP_DEG stays under HFOV (16.4deg) so consecutive frames still
+# overlap -- no gaps in coverage despite the wider step than before.
+# Coarse settle only (SCAN_SETTLE_S) -- these positions are for FINDING
+# candidates, not firing. Whatever positions are found still go through the
+# full SERVO_SETTLE_S + fresh re-check + gate before any fire.
+SCAN_PAN_STEP_DEG = 15
 SCAN_TILT_DROP_DEG = 20   # clamped to TILT_MIN -- may land exactly on it
-SCAN_SETTLE_S = 1.0
+SCAN_SETTLE_S = 0.5
 
 # Two detections are treated as the SAME physical target (not fired at
 # twice) if their computed absolute pan/tilt are within this of each other.
@@ -170,11 +172,13 @@ def find_targets(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
     """
     Full scan for ALL targets in range -- does NOT stop at the first hit.
     Sweeps pan across its complete physical range (PAN_MIN..PAN_MAX) at
-    start_tilt, then repeats the same full pan sweep at a tilt dropped by
-    SCAN_TILT_DROP_DEG (clamped to TILT_MIN -- fine to land exactly on the
-    hard limit, never under it). Every detection is recorded, deduplicated
-    by DEDUP_TOLERANCE_DEG so the same physical weed seen from adjacent
-    scan angles isn't recorded twice.
+    start_tilt, recording every detection, deduplicated by
+    DEDUP_TOLERANCE_DEG so the same physical weed seen from adjacent scan
+    angles isn't recorded twice. Only if that whole sweep finds NOTHING
+    does it repeat the pan sweep at a tilt dropped by SCAN_TILT_DROP_DEG
+    (clamped to TILT_MIN -- fine to land exactly on the hard limit, never
+    under it) -- skipping the second tilt when the first already found
+    something is a deliberate speed tradeoff.
 
     Returns a list of (conf, pan, tilt), possibly empty. Coarse settle only
     (SCAN_SETTLE_S) -- these are candidates, not fire positions. Every one
@@ -182,7 +186,6 @@ def find_targets(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
     before firing.
     """
     start_tilt = clamp(start_tilt, TILT_MIN, TILT_MAX)
-    dropped_tilt = clamp(start_tilt - SCAN_TILT_DROP_DEG, TILT_MIN, TILT_MAX)
     found = []
 
     def record(detection):
@@ -195,7 +198,7 @@ def find_targets(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
         found.append(detection)
         log.info("target #%d recorded: conf=%.2f pan=%.1f tilt=%.1f", len(found), conf, pan, tilt)
 
-    for tilt in (start_tilt, dropped_tilt):
+    def sweep_pan(tilt):
         pans = list(dict.fromkeys(
             list(range(int(start_pan), int(PAN_MAX) + 1, SCAN_PAN_STEP_DEG)) +
             list(range(int(start_pan), int(PAN_MIN) - 1, -SCAN_PAN_STEP_DEG))
@@ -204,6 +207,12 @@ def find_targets(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
             aim(pan, tilt)
             time.sleep(SCAN_SETTLE_S)
             record(best_detection(ref_pan=pan, ref_tilt=tilt))
+
+    sweep_pan(start_tilt)
+    if not found:
+        dropped_tilt = clamp(start_tilt - SCAN_TILT_DROP_DEG, TILT_MIN, TILT_MAX)
+        log.info("nothing at tilt=%.1f, trying tilt=%.1f", start_tilt, dropped_tilt)
+        sweep_pan(dropped_tilt)
 
     log.info("scan complete: %d distinct target(s) found", len(found))
     return found

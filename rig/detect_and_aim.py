@@ -83,13 +83,16 @@ TILT_PARALLAX_DEG = math.degrees(math.atan(CAM_PERPENDICULAR_CM / (STANDOFF_CM +
 #     right and ~1cm high of its target -> +2.0deg pan trim added (see
 #     PAN_EMPIRICAL_TRIM_DEG below), and another -1.0deg tilt trim added
 #     here on top of the existing -0.5deg.
+#   - Single-target calibration shot on the same weed, with the above
+#     trims applied, still landed ~1cm high and ~0.5cm right -> another
+#     -1.0deg tilt and +0.5deg pan added on top.
 # Keep refining both from each shot's measured offset -- not dialed in.
-TILT_EMPIRICAL_TRIM_DEG = -1.5
+TILT_EMPIRICAL_TRIM_DEG = -2.5
 
 # See TILT_EMPIRICAL_TRIM_DEG above -- same live-calibration caveats apply.
 # Positive = correct a target that landed too far right (increasing pan
 # moves the aim LEFT, per the inverted pan convention).
-PAN_EMPIRICAL_TRIM_DEG = 2.0
+PAN_EMPIRICAL_TRIM_DEG = 2.5
 
 kit = ServoKit(channels=16)
 model = YOLO(MODEL)

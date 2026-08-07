@@ -127,16 +127,37 @@ def capture():
 
 
 def pixel_to_angles(x, y, w, h, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
-    """Converts a pixel offset to an absolute pan/tilt. ref_pan/ref_tilt is
-    where the camera actually was pointed when the frame was captured --
-    NOT necessarily PAN_CENTER/TILT_CENTER. Bug found live 2026-08-07: this
-    used to hardcode PAN_CENTER/TILT_CENTER as the reference regardless of
-    the camera's real position, so every scan-grid hit (and every
-    --start-tilt search, and every fire-time re-check after the servo had
-    already moved) computed a wrong absolute angle -- off by exactly however
-    far the real camera position was from PAN_CENTER/TILT_CENTER."""
-    pan  = ref_pan  - ((x - w/2) / w) * HFOV + PAN_EMPIRICAL_TRIM_DEG
-    tilt = ref_tilt - ((y - h/2) / h) * VFOV + TILT_PARALLAX_DEG + TILT_EMPIRICAL_TRIM_DEG
+    """Converts a pixel offset to an absolute CAMERA pan/tilt -- pure
+    geometry, no parallax/trim. ref_pan/ref_tilt is where the camera
+    actually was pointed when the frame was captured -- NOT necessarily
+    PAN_CENTER/TILT_CENTER (bug found live 2026-08-07: this used to
+    hardcode PAN_CENTER/TILT_CENTER regardless of real camera position).
+
+    Deliberately does NOT include TILT_PARALLAX_DEG/*_EMPIRICAL_TRIM_DEG:
+    aim() moves camera and nozzle together on the same servos, so if this
+    returned the nozzle-offset angle, commanding the assembly there would
+    push the CAMERA itself off-target by the parallax amount -- then the
+    next capture shows the target off-center by ~that same amount, and
+    re-applying the offset on top compounds it every iteration instead of
+    converging (found live 2026-08-07 once CAM_PERPENDICULAR_CM was
+    corrected to 3.25cm and the drift became large enough to blow the
+    near-center gate every time). Fix: this function converges the CAMERA
+    on the target; nozzle_fire_angle() below applies the fixed offset
+    exactly once, as the last step before firing."""
+    pan  = ref_pan  - ((x - w/2) / w) * HFOV
+    tilt = ref_tilt - ((y - h/2) / h) * VFOV
+    return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
+
+
+def nozzle_fire_angle(camera_pan, camera_tilt):
+    """Applies the camera-nozzle parallax + empirical trim ONCE, on a
+    camera angle that has already converged on the target (near_center
+    passed). This is the angle to actually aim() at and fire from -- do
+    not feed this back into pixel_to_angles' ref_pan/ref_tilt, and don't
+    re-check confidence from here (the camera itself is no longer centered
+    on the target after this shift, by design)."""
+    pan = camera_pan + PAN_EMPIRICAL_TRIM_DEG
+    tilt = camera_tilt + TILT_PARALLAX_DEG + TILT_EMPIRICAL_TRIM_DEG
     return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
 
 
@@ -328,7 +349,11 @@ def run_one_shot(controller, start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
         if final is None:
             controller.abort_aim("no detection on final re-check")
             return False
-        final_conf, _, _ = final
+        final_conf, final_pan, final_tilt = final
+
+        nozzle_pan, nozzle_tilt = nozzle_fire_angle(final_pan, final_tilt)
+        aim(nozzle_pan, nozzle_tilt)
+        time.sleep(SERVO_SETTLE_S)
 
         return controller.trigger(final_conf, dwell_s=MAX_DWELL_S)
     finally:

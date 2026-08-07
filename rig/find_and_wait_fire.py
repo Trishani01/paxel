@@ -17,7 +17,7 @@ import logging
 import os
 import time
 
-from detect_and_aim import find_targets, aim, best_detection, SERVO_SETTLE_S, PAN_CENTER, TILT_CENTER
+from detect_and_aim import find_targets, aim, best_detection, nozzle_fire_angle, SERVO_SETTLE_S, PAN_CENTER, TILT_CENTER
 from fire_control import FireController, MAX_DWELL_S
 
 log = logging.getLogger("find_and_wait_fire")
@@ -42,9 +42,14 @@ PATTERN_STEP3_DEG = -4.2
 
 
 def _settle_and_refine(pan, tilt):
-    """Two settle+re-check passes at (pan, tilt), refining position each
-    time -- same logic as run_one_shot(). Returns (final_conf, final_pan,
-    final_tilt) or None if the target is lost at either check."""
+    """Two settle+re-check passes at (pan, tilt), converging the CAMERA on
+    the target (same logic as run_one_shot()) -- NOT the nozzle-fire angle
+    yet. Returns (final_conf, camera_pan, camera_tilt) or None if the
+    target is lost at either check. Caller must run the result through
+    nozzle_fire_angle() before aim()-ing there to actually fire: applying
+    the parallax offset here and feeding it back as a ref_pan/ref_tilt
+    would compound every iteration instead of converging (bug found live
+    2026-08-07)."""
     aim(pan, tilt)
     time.sleep(SERVO_SETTLE_S)
 
@@ -102,13 +107,18 @@ def _fire_all_targets(controller, targets, dwell, pattern):
             controller.abort_aim(f"target {i}/{len(targets)} lost before firing")
             log.info("target %d/%d: lost before firing, skipping", i, len(targets))
             continue
-        final_conf, final_pan, final_tilt = refined
+        final_conf, camera_pan, camera_tilt = refined
+
+        nozzle_pan, nozzle_tilt = nozzle_fire_angle(camera_pan, camera_tilt)
+        aim(nozzle_pan, nozzle_tilt)
+        time.sleep(SERVO_SETTLE_S)
 
         fired = controller.trigger(final_conf, dwell_s=dwell)
-        log.info("target %d/%d at pan=%.1f tilt=%.1f: %s",
-                  i, len(targets), final_pan, final_tilt, "fired" if fired else "gate failed")
+        log.info("target %d/%d: camera converged at pan=%.1f tilt=%.1f, fired at nozzle pan=%.1f tilt=%.1f: %s",
+                  i, len(targets), camera_pan, camera_tilt, nozzle_pan, nozzle_tilt,
+                  "fired" if fired else "gate failed")
         if fired and pattern:
-            _pattern_fire_remaining(controller, final_pan, final_tilt, dwell)
+            _pattern_fire_remaining(controller, nozzle_pan, nozzle_tilt, dwell)
 
 
 def main():

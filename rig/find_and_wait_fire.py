@@ -123,13 +123,16 @@ def main():
     p.add_argument("--single", action="store_true",
                     help="Fire only the single highest-confidence target found, ignore the rest "
                          "-- for focused calibration shots instead of area coverage.")
+    p.add_argument("--no-scan", action="store_true",
+                    help="Skip the pan sweep entirely -- just check start-pan/start-tilt. For "
+                         "when the target is known to be right there already.")
     args = p.parse_args()
 
     for f in (FIRE_SIGNAL, ABORT_SIGNAL):
         if os.path.exists(f):
             os.remove(f)
 
-    targets = find_targets(args.start_pan, args.start_tilt)
+    targets = find_targets(args.start_pan, args.start_tilt, wide_scan=not args.no_scan)
     if not targets:
         log.info("no detection anywhere in scan, nothing to arm for")
         return

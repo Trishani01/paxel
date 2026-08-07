@@ -23,6 +23,15 @@ LOW_BIAS = 0.8        # aim toward crown, not box center
 # fired on its confidence while aiming at the original, unrelated box).
 RECHECK_CENTER_TOLERANCE_FRAC = 0.35   # fraction of min(w,h) from center
 
+# Reject any box clipped at the frame boundary -- a real, fully-visible
+# weed shouldn't be touching the edge; a box that does is a partial view of
+# something outside the frame. This is the same recurring edge artifact
+# from 2026-08-04 (above) resurfacing 2026-08-07 in a different spot: with
+# --single, an edge-clipped box could still win on raw confidence during
+# the INITIAL scan, before near_center ever gets a chance to filter it at
+# fire time. Applied to every detection, not just the fire-time re-check.
+EDGE_MARGIN_PX = 5
+
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 PAN_MIN, PAN_MAX = 5, 175
 TILT_MIN, TILT_MAX = 100, 160   # HARD LIMIT lowered 115->100 2026-08-07 per explicit
@@ -155,7 +164,15 @@ def best_detection(near_center=False, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
     if len(boxes) == 0:
         return None
 
-    candidates = boxes
+    def not_clipped(b):
+        x1, y1, x2, y2 = [float(v) for v in b.xyxy[0]]
+        return (x1 > EDGE_MARGIN_PX and y1 > EDGE_MARGIN_PX and
+                x2 < w - EDGE_MARGIN_PX and y2 < h - EDGE_MARGIN_PX)
+
+    candidates = [b for b in boxes if not_clipped(b)]
+    if not candidates:
+        return None
+
     if near_center:
         cx, cy = w / 2, h / 2
         max_dist = RECHECK_CENTER_TOLERANCE_FRAC * min(w, h)
@@ -165,7 +182,7 @@ def best_detection(near_center=False, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
             bx, by = (x1 + x2) / 2, (y1 + y2) / 2
             return ((bx - cx) ** 2 + (by - cy) ** 2) ** 0.5 <= max_dist
 
-        candidates = [b for b in boxes if near(b)]
+        candidates = [b for b in candidates if near(b)]
         if not candidates:
             log.info("re-check: %d box(es) in frame but none within center tolerance", len(boxes))
             return None
@@ -187,17 +204,23 @@ def aim(pan, tilt):
     kit.servo[TILT].angle = tilt
 
 
-def find_targets(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
+def find_targets(start_pan=PAN_CENTER, start_tilt=TILT_CENTER, wide_scan=True):
     """
-    Full scan for ALL targets in range -- does NOT stop at the first hit.
-    Sweeps pan across its complete physical range (PAN_MIN..PAN_MAX) at
-    start_tilt, recording every detection, deduplicated by
-    DEDUP_TOLERANCE_DEG so the same physical weed seen from adjacent scan
-    angles isn't recorded twice. Only if that whole sweep finds NOTHING
-    does it repeat the pan sweep at a tilt dropped by SCAN_TILT_DROP_DEG
-    (clamped to TILT_MIN -- fine to land exactly on the hard limit, never
-    under it) -- skipping the second tilt when the first already found
-    something is a deliberate speed tradeoff.
+    wide_scan=False: just check (start_pan, start_tilt) and return whatever
+    single detection is there (or []) -- no pan sweep at all. For when the
+    target is known to be right at start_pan/start_tilt already ("under
+    your nose") and a multi-minute full-range search is wasted time.
+    2026-08-07, operator request during focused single-weed testing.
+
+    wide_scan=True (default): full scan for ALL targets in range -- does
+    NOT stop at the first hit. Sweeps pan across its complete physical
+    range (PAN_MIN..PAN_MAX) at start_tilt, recording every detection,
+    deduplicated by DEDUP_TOLERANCE_DEG so the same physical weed seen from
+    adjacent scan angles isn't recorded twice. Only if that whole sweep
+    finds NOTHING does it repeat the pan sweep at a tilt dropped by
+    SCAN_TILT_DROP_DEG (clamped to TILT_MIN -- fine to land exactly on the
+    hard limit, never under it) -- skipping the second tilt when the first
+    already found something is a deliberate speed tradeoff.
 
     Returns a list of (conf, pan, tilt), possibly empty. Coarse settle only
     (SCAN_SETTLE_S) -- these are candidates, not fire positions. Every one
@@ -206,6 +229,12 @@ def find_targets(start_pan=PAN_CENTER, start_tilt=TILT_CENTER):
     """
     start_tilt = clamp(start_tilt, TILT_MIN, TILT_MAX)
     found = []
+
+    if not wide_scan:
+        aim(start_pan, start_tilt)
+        time.sleep(SCAN_SETTLE_S)
+        detection = best_detection(ref_pan=start_pan, ref_tilt=start_tilt)
+        return [detection] if detection is not None else []
 
     def record(detection):
         if detection is None:

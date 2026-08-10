@@ -41,6 +41,18 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
   prior setup's geometry and no longer apply here; TILT_CENTER=125 (the
   "level" reference) is also from the old setup and likely needs
   re-checking against this one. Never pass under 90.
+- 2026-08-10: Platform is inclined ~15deg, lifted on the laser side. Note
+  this makes TILT_CENTER=125 ("level", measured on the old flat mounting)
+  no longer a true horizontal reference on this rig.
+- 2026-08-10: Laser focal point is sub-1cm (focal point sits at the nozzle
+  tip; body edge to tip measured at exactly 38mm). Working distance CANNOT
+  be pushed out without new focusing optics, so this machine is locked into
+  a near-contact firing regime. Consequence: open-loop parallax correction
+  is atan(offset/range) and therefore hypersensitive at ~1cm range -- a 1mm
+  error in a hand-measured offset swings aim by several degrees, and every
+  remount invalidates the constants. This is why alignment moved to
+  closed-loop beam-spot feedback (spot_align_fire.py) rather than more
+  constant-fitting.
 - Servo limits: PAN 5–175, TILT 15–175. Exceeding these stalls the servos.
 - Laser is Class 4. Fire-control code may be written and tested cold, but
   never assume the emitter is live.

@@ -108,8 +108,16 @@ class Pilot:
             atexit.unregister(self.off)
 
 
-def _set_exposure(picam2, us):
-    picam2.set_controls({"ExposureTime": int(us), "AnalogueGain": 1.0})
+def _set_exposure(picam2, us, gain=None):
+    """gain=None keeps whatever gain is currently set. Passing gain=1.0 for
+    the NORMAL exposure was a bug: it discarded the auto-converged gain and
+    left the frame too dark for YOLO to see the weed at all, so alignment
+    failed on iteration 1 even though the scan had just detected it. Only the
+    short pilot exposure wants a forced low gain."""
+    controls = {"ExposureTime": int(us)}
+    if gain is not None:
+        controls["AnalogueGain"] = gain
+    picam2.set_controls(controls)
     time.sleep(0.4)
 
 
@@ -133,7 +141,7 @@ def detect_pilot_px(baseline, lit):
     return float(cents[i][0]), float(cents[i][1]), peak, int(stats[i, cv2.CC_STAT_AREA])
 
 
-def align(picam2, pilot, pan, tilt, normal_exposure_us):
+def align(picam2, pilot, pan, tilt, normal_exposure_us, normal_gain):
     """Move until the pilot spot sits on the target. Returns (pan,tilt,conf)."""
     pan_gain, tilt_gain = INIT_PAN_GAIN, INIT_TILT_GAIN
     prev = None
@@ -144,7 +152,7 @@ def align(picam2, pilot, pan, tilt, normal_exposure_us):
 
         # 1. target, at normal exposure, pilot off
         pilot.off()
-        _set_exposure(picam2, normal_exposure_us)
+        _set_exposure(picam2, normal_exposure_us, gain=normal_gain)
         det = detect_target_px(picam2.capture_array())
         if det is None:
             log.info("iter %d: target not visible at (%.1f,%.1f)", i, pan, tilt)
@@ -152,7 +160,7 @@ def align(picam2, pilot, pan, tilt, normal_exposure_us):
         conf, tx, ty = det
 
         # 2. pilot spot, at short exposure, differenced against pilot-off
-        _set_exposure(picam2, PILOT_EXPOSURE_US)
+        _set_exposure(picam2, PILOT_EXPOSURE_US, gain=1.0)
         dark = picam2.capture_array()
         pilot.on()
         time.sleep(0.3)
@@ -236,10 +244,11 @@ def main():
     log.info("starting from conf=%.2f pan=%.1f tilt=%.1f", conf, pan, tilt)
 
     picam2 = _open_camera()
-    normal_exposure = picam2.capture_metadata()["ExposureTime"]
+    _meta = picam2.capture_metadata()
+    normal_exposure, normal_gain = _meta["ExposureTime"], _meta["AnalogueGain"]
     pilot = Pilot(duty=args.duty)
     try:
-        result = align(picam2, pilot, pan, tilt, normal_exposure)
+        result = align(picam2, pilot, pan, tilt, normal_exposure, normal_gain)
     finally:
         pilot.close()        # release BCM18 before FireController claims it
         picam2.stop()

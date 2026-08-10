@@ -47,6 +47,23 @@ RECHECK_CENTER_TOLERANCE_FRAC = 0.35   # fraction of min(w,h) from the boresight
 BORESIGHT_PX_X = 677.0
 BORESIGHT_PX_Y = 216.0
 
+# Small operator-observed residual applied AFTER the boresight conversion.
+# 2026-08-11: first boresight-aimed shot landed "very close", operator
+# called for ~2deg less tilt.
+#
+# Deliberately kept separate from BORESIGHT_PX_Y rather than folded into it,
+# because the two disagree: at VFOV=9.2deg over 720px, 1deg = 78px, so 2deg
+# would be ~156px -- yet the measured boresight (216) and that shot's target
+# aim-point (~196) differed by only ~20px (~0.26deg). Both cannot be right.
+# Folding an inferred 2deg into a directly measured pixel would destroy the
+# one number we actually observed.
+#
+# If this trim stays small, it is just servo//mount slop and is fine. If it
+# has to keep growing, that is evidence VFOV (or HFOV) is mis-calibrated for
+# this capture path -- re-measure those rather than inflating this.
+TILT_BORESIGHT_TRIM_DEG = -2.0
+PAN_BORESIGHT_TRIM_DEG = 0.0
+
 # Reject any box clipped at the frame boundary -- a real, fully-visible
 # weed shouldn't be touching the edge; a box that does is a partial view of
 # something outside the frame. This is the same recurring edge artifact
@@ -154,8 +171,8 @@ def pixel_to_angles(x, y, w, h, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
 
     Do not add a parallax/offset term to the result -- the boresight
     reference already accounts for it, and adding one would double-count."""
-    pan  = ref_pan  - ((x - BORESIGHT_PX_X) / w) * HFOV
-    tilt = ref_tilt - ((y - BORESIGHT_PX_Y) / h) * VFOV
+    pan  = ref_pan  - ((x - BORESIGHT_PX_X) / w) * HFOV + PAN_BORESIGHT_TRIM_DEG
+    tilt = ref_tilt - ((y - BORESIGHT_PX_Y) / h) * VFOV + TILT_BORESIGHT_TRIM_DEG
     return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
 
 

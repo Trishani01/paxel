@@ -110,8 +110,16 @@ BORESIGHT_PX_Y = 198.0
 # boresight would put it at x=-548, off the frame. Kept as a trim because it
 # is what empirically hits, but the underlying constants still need a proper
 # re-measure.
-TILT_BORESIGHT_TRIM_DEG = -0.1
-PAN_BORESIGHT_TRIM_DEG = 15.7
+TILT_BORESIGHT_TRIM_DEG = 0.0
+# BOTH ZEROED 2026-08-11. aim_converge.py showed the raw camera solution is
+# already within ~28px of the boresight with no trim at all, i.e. accurate to
+# well under a degree. The trims that had accumulated (+15.7 pan) were not
+# correcting a real offset -- they were compensating for shots taken at the
+# WRONG target and for a stale-boresight theory that re-measurement disproved
+# (the boresight had drifted only 31px). Applying them actively caused the
+# misses. Do not re-add a trim without a converged-loop measurement showing a
+# genuine residual.
+PAN_BORESIGHT_TRIM_DEG = 0.0
 
 # Reject any box clipped at the frame boundary -- a real, fully-visible
 # weed shouldn't be touching the edge; a box that does is a partial view of

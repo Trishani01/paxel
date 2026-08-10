@@ -10,7 +10,7 @@ log = logging.getLogger("detect_and_aim")
 # --- config ---
 MODEL = "../weights/best.pt"   # fixed 2026-07-31: stale path from pre-merge ~/orchard layout
 FRAME = "/home/pi/orchard/frame.jpg"
-MODEL_CONF = 0.15    # YOLO inference threshold -- distinct from FIRE_CONF_GATE
+MODEL_CONF = 0.25    # YOLO inference threshold -- distinct from FIRE_CONF_GATE
                       # (fire_control.py), which is re-checked again at fire time
 LOW_BIAS = 0.8        # aim toward crown, not box center
 

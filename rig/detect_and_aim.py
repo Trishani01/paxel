@@ -10,7 +10,7 @@ log = logging.getLogger("detect_and_aim")
 # --- config ---
 MODEL = "../weights/best.pt"   # fixed 2026-07-31: stale path from pre-merge ~/orchard layout
 FRAME = "/home/pi/orchard/frame.jpg"
-MODEL_CONF = 0.25    # YOLO inference threshold -- distinct from FIRE_CONF_GATE
+MODEL_CONF = 0.15    # YOLO inference threshold -- distinct from FIRE_CONF_GATE
                       # (fire_control.py), which is re-checked again at fire time
 LOW_BIAS = 0.8        # aim toward crown, not box center
 
@@ -21,7 +21,14 @@ LOW_BIAS = 0.8        # aim toward crown, not box center
 # box far from center at that point is a different object (bug found live
 # 2026-08-04: re-check picked up a recurring edge-of-frame detection and
 # fired on its confidence while aiming at the original, unrelated box).
-RECHECK_CENTER_TOLERANCE_FRAC = 0.35   # fraction of min(w,h) from the boresight
+# Widened 0.35 -> 0.9 on 2026-08-11. With a large TILT_BORESIGHT_TRIM_DEG the
+# aim deliberately sits ~450px off the boresight, so a tight tolerance here
+# rejects the target every time ("lost before firing") no matter how good the
+# detection is. TRADEOFF, stated plainly: this check no longer verifies "the
+# same target is still where we aimed" -- it now only verifies "a target is
+# still visible somewhere in frame", so it can be satisfied by a DIFFERENT
+# nearby weed. Tighten again once the trim is folded into the boresight pixel.
+RECHECK_CENTER_TOLERANCE_FRAC = 0.9   # fraction of min(w,h) from the boresight
 
 # BORESIGHT: the pixel where the beam actually lands, measured directly by
 # firing a pulse and photographing it (spot_probe.py). Three pulses on

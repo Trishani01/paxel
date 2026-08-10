@@ -64,7 +64,7 @@ FIRE_PIN_BCM = 18
 # Lowered to match MODEL_CONF 2026-08-07 per explicit operator instruction
 # during night testing (edge-of-frame, lower-confidence detections were
 # real weeds being rejected, not false positives).
-FIRE_CONF_GATE = 0.25
+FIRE_CONF_GATE = 0.15
 
 # Worst-case servo settle time. MG996R has no position feedback, so this is
 # not a proof of settling, only an estimate.

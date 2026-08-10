@@ -74,6 +74,17 @@ BORESIGHT_PX_Y = 216.0
 # which is the signal described above: VFOV=9.2 is probably wrong for this
 # capture path. Re-measuring FOV is the principled next step rather than
 # growing this further.
+#
+# VALIDATED 2026-08-11: with this trim, a shot at pan=77.3 tilt=119.6 landed
+# DEAD CENTRE on the target (measured against a paper scale).
+#
+# This validation is tied to a ~2.5cm nozzle-to-target standoff. It does NOT
+# transfer unchanged to other distances: camera and beam are not coaxial, so
+# the beam's impact pixel moves as range changes. The camera->impact angle is
+# atan(3.25/(11+standoff)) -- 13.5deg at 2.5cm but 15.1deg at 1cm, so
+# dropping to a 1cm standoff shifts the required correction by ~1.65deg.
+# After any change in working height, re-measure the boresight with
+# spot_probe.py (one pulse) and re-verify with a single shot.
 TILT_BORESIGHT_TRIM_DEG = -5.8
 PAN_BORESIGHT_TRIM_DEG = 0.0
 

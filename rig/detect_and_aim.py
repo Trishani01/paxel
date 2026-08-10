@@ -21,7 +21,31 @@ LOW_BIAS = 0.8        # aim toward crown, not box center
 # box far from center at that point is a different object (bug found live
 # 2026-08-04: re-check picked up a recurring edge-of-frame detection and
 # fired on its confidence while aiming at the original, unrelated box).
-RECHECK_CENTER_TOLERANCE_FRAC = 0.35   # fraction of min(w,h) from center
+RECHECK_CENTER_TOLERANCE_FRAC = 0.35   # fraction of min(w,h) from the boresight
+
+# BORESIGHT: the pixel where the beam actually lands, measured directly by
+# firing a pulse and photographing it (spot_probe.py). Three pulses on
+# 2026-08-11 gave (653,212), (668,217), (677,216) -- repeatable, because the
+# emitter is rigidly bolted to the camera, so its impact point sits at a
+# fixed pixel regardless of where the assembly is pointed.
+#
+# This REPLACES the whole camera->nozzle geometry model. Aiming is now just
+# "drive the servos until the weed sits on this pixel"; when it does, the
+# beam is physically on it. No parallax formula, no standoff constant, no
+# hand-measured offsets -- one number, obtained by observation, re-measurable
+# in one pulse whenever the rig is disturbed.
+#
+# It also explains the failure history: the code previously drove targets to
+# FRAME CENTRE (640,360), which is 144px below this and sits inside the
+# barrel silhouette -- so targets were being driven into the occluded region
+# until they disappeared ("lost before firing"), and the empirical tilt trim
+# kept climbing toward ~+15deg trying to compensate for exactly this offset.
+#
+# Re-measure with spot_probe.py if the camera or emitter is remounted, or if
+# the working standoff changes materially (the spot's pixel does shift with
+# target distance, since camera and beam are not coaxial).
+BORESIGHT_PX_X = 677.0
+BORESIGHT_PX_Y = 216.0
 
 # Reject any box clipped at the frame boundary -- a real, fully-visible
 # weed shouldn't be touching the edge; a box that does is a partial view of
@@ -77,53 +101,25 @@ SCAN_SETTLE_S = 0.5
 # different angle -- this is a coarse heuristic, not object tracking.
 DEDUP_TOLERANCE_DEG = 8.0
 
-# Camera-nozzle parallax (tilt plane only, no pan offset): camera sits
-# CAM_PERPENDICULAR_CM above the nozzle vertically, 11cm behind it along the
-# beam axis. Correction = atan(perpendicular_offset / camera_to_target),
-# camera_to_target = standoff + along-axis offset. Valid at ~5cm standoff;
-# re-derive if standoff changes. Sign unverified -- confirm empirically
-# (predicted vs actual burn mark) before trusting at full power.
-# CAM_PERPENDICULAR_CM corrected 1.5->3.25cm 2026-08-07 per operator's
-# direct physical measurement -- the 1.5cm figure was wrong (stale from
-# before the rig was relocated), and the empirical tilt trim below was
-# reset to 0 at the same time since it had been compensating for the wrong
-# constant. Re-derive the trim fresh from here.
-# STANDOFF_CM corrected 5.0->1.0cm 2026-08-10 per operator's real measurement
-# (nozzle to target top was 1cm). This is a 5x correction from the old
-# bench-default guess, and lands very close to the 0.9cm standoff that
-# PAN_LATERAL_OFFSET_CM below was independently measured at -- a good
-# consistency check that this number is now roughly right.
-STANDOFF_CM = 1.0
-CAM_ALONG_AXIS_CM = 11.0
-CAM_PERPENDICULAR_CM = 3.25
-TILT_PARALLAX_DEG = math.degrees(math.atan(CAM_PERPENDICULAR_CM / (STANDOFF_CM + CAM_ALONG_AXIS_CM)))
-
-# Pan-axis geometric offset (nozzle tip vs its true pan rotation axis) --
-# separate from camera-nozzle parallax above, and NOT previously modeled
-# (old notes assumed "no pan offset", which this measurement contradicts).
-# Measured 2026-08-07 via a fixed-angle, no-camera shot (char_test.py
-# --pan 90 --tilt 125): at exactly 0.9cm standoff, a direct pan=90 command
-# landed 0.3cm right of true center, no detection noise involved. Modeled
-# the same way as the tilt parallax -- atan(offset/standoff) -- so it
-# scales correctly at whatever the real firing distance turns out to be,
-# instead of a flat degrees guess that would be wrong at a different range.
-PAN_LATERAL_OFFSET_CM = 0.3
-PAN_PARALLAX_DEG = math.degrees(math.atan(PAN_LATERAL_OFFSET_CM / STANDOFF_CM))
-
-# Empirical trim on top of the physics-model parallax above, from live
-# fire-and-measure iteration -- NOT derived, measured. RESET to 0 2026-08-10
-# when STANDOFF_CM was corrected 5.0->1.0cm (real measurement) -- the prior
-# +9.55/+2.25 trims had accumulated specifically to compensate for the
-# wrong 5cm distance assumption (large tilt residual was the tell), so they
-# no longer mean anything against the corrected baseline. Also a new
-# physical setup as of 2026-08-10 -- re-derive fresh from here rather than
-# carrying old trim history forward.
-TILT_EMPIRICAL_TRIM_DEG = 0.0
-
-# See TILT_EMPIRICAL_TRIM_DEG above -- same reset, same reasoning.
-# Positive = correct a target that landed too far right (increasing pan
-# moves the aim LEFT, per the inverted pan convention).
-PAN_EMPIRICAL_TRIM_DEG = 0.0
+# SUPERSEDED 2026-08-11 by BORESIGHT_PX_* above.
+#
+# This is where the camera->nozzle parallax model used to live: STANDOFF_CM,
+# CAM_ALONG_AXIS_CM, CAM_PERPENDICULAR_CM, PAN_LATERAL_OFFSET_CM, the two
+# atan() corrections derived from them, and a pair of empirical trims
+# stacked on top. All of it is gone, deliberately.
+#
+# Why it was removed rather than left in place: it never converged. At this
+# rig's ~1cm working distance, atan(offset/range) sits on its steep limb, so
+# hand-measured centimetre constants swung the aim by many degrees and every
+# remount invalidated them. Worse, the two axes had silently inconsistent
+# formulas (pan omitted the along-axis term, over-rotating by ~15deg), and
+# the trims had been absorbing a mixture of that bug, a tilt-clamp artifact,
+# and the frame-centre-vs-boresight offset -- so the numbers were fitting
+# noise, not geometry.
+#
+# The boresight pixel measures the same thing directly, in one pulse, with
+# no model and no assumption about standoff. Do not reintroduce a parallax
+# term on top of it; that would double-count the correction.
 
 kit = ServoKit(channels=16)
 model = YOLO(MODEL)
@@ -141,38 +137,38 @@ def capture():
 
 
 def pixel_to_angles(x, y, w, h, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
-    """Converts a pixel offset to an absolute CAMERA pan/tilt -- pure
-    geometry, no parallax/trim. ref_pan/ref_tilt is where the camera
-    actually was pointed when the frame was captured -- NOT necessarily
-    PAN_CENTER/TILT_CENTER (bug found live 2026-08-07: this used to
-    hardcode PAN_CENTER/TILT_CENTER regardless of real camera position).
+    """Converts a target's pixel position into the pan/tilt that puts the
+    BEAM on it. Returns a firing angle directly -- there is no separate
+    nozzle-offset step to apply afterwards.
 
-    Deliberately does NOT include TILT_PARALLAX_DEG/*_EMPIRICAL_TRIM_DEG:
-    aim() moves camera and nozzle together on the same servos, so if this
-    returned the nozzle-offset angle, commanding the assembly there would
-    push the CAMERA itself off-target by the parallax amount -- then the
-    next capture shows the target off-center by ~that same amount, and
-    re-applying the offset on top compounds it every iteration instead of
-    converging (found live 2026-08-07 once CAM_PERPENDICULAR_CM was
-    corrected to 3.25cm and the drift became large enough to blow the
-    near-center gate every time). Fix: this function converges the CAMERA
-    on the target; nozzle_fire_angle() below applies the fixed offset
-    exactly once, as the last step before firing."""
-    pan  = ref_pan  - ((x - w/2) / w) * HFOV
-    tilt = ref_tilt - ((y - h/2) / h) * VFOV
+    Referenced to BORESIGHT_PX_* (the measured pixel where the beam lands),
+    not to frame centre. That single substitution is what replaced the old
+    parallax model: driving the target onto the boresight pixel puts the
+    beam on the target by definition, at whatever the working distance
+    happens to be, with no offset constants involved.
+
+    ref_pan/ref_tilt is where the camera actually was pointed when the
+    frame was captured -- NOT necessarily PAN_CENTER/TILT_CENTER (bug found
+    live 2026-08-07: this used to hardcode those regardless of the camera's
+    real position, so every scan-grid hit computed a wrong absolute angle).
+
+    Do not add a parallax/offset term to the result -- the boresight
+    reference already accounts for it, and adding one would double-count."""
+    pan  = ref_pan  - ((x - BORESIGHT_PX_X) / w) * HFOV
+    tilt = ref_tilt - ((y - BORESIGHT_PX_Y) / h) * VFOV
     return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
 
 
 def nozzle_fire_angle(camera_pan, camera_tilt):
-    """Applies the camera-nozzle parallax + empirical trim ONCE, on a
-    camera angle that has already converged on the target (near_center
-    passed). This is the angle to actually aim() at and fire from -- do
-    not feed this back into pixel_to_angles' ref_pan/ref_tilt, and don't
-    re-check confidence from here (the camera itself is no longer centered
-    on the target after this shift, by design)."""
-    pan = camera_pan + PAN_PARALLAX_DEG + PAN_EMPIRICAL_TRIM_DEG
-    tilt = camera_tilt + TILT_PARALLAX_DEG + TILT_EMPIRICAL_TRIM_DEG
-    return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
+    """Identity as of 2026-08-11 -- kept so existing callers keep working.
+
+    Previously this applied the camera->nozzle parallax model plus stacked
+    empirical trims. That is now handled upstream and exactly, by
+    pixel_to_angles() referencing BORESIGHT_PX_* instead of frame centre:
+    an angle that puts the target on the boresight pixel IS the firing
+    angle, so there is nothing left to add here. Applying an offset on top
+    would double-count it."""
+    return clamp(camera_pan, PAN_MIN, PAN_MAX), clamp(camera_tilt, TILT_MIN, TILT_MAX)
 
 
 def best_detection(near_center=False, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
@@ -213,7 +209,10 @@ def best_detection(near_center=False, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
         return None
 
     if near_center:
-        cx, cy = w / 2, h / 2
+        # Boresight, not frame centre: frame centre sits inside the barrel
+        # silhouette on this rig, so centring on it both hides the target
+        # and rejects the valid detections in the visible strip above it.
+        cx, cy = BORESIGHT_PX_X, BORESIGHT_PX_Y
         max_dist = RECHECK_CENTER_TOLERANCE_FRAC * min(w, h)
 
         def near(b):

@@ -91,11 +91,19 @@ INITIAL_TILT_GAIN = VFOV / 720.0
 GAIN_MIN_FRAC, GAIN_MAX_FRAC = 0.1, 10.0   # sanity clamp on measured gain
 
 
-def _open_camera():
+def _open_camera(exposure_us=None):
     """picamera2 with AE/AWB LOCKED. The lock matters: baseline and lit
     frames must share exposure or the difference is dominated by the
     camera's own reaction to the bright spot rather than the spot itself
-    (same failure mode that contaminated measure_settle.py early on)."""
+    (same failure mode that contaminated measure_settle.py early on).
+
+    exposure_us forces a specific (short) exposure instead of the scene's
+    own converged one. In daylight an auto-converged exposure renders the
+    scene correctly and the laser spot adds almost nothing on top of
+    already-bright sunlit soil; deliberately under-exposing crushes the
+    scene toward black while the spot -- which is orders of magnitude
+    brighter -- still saturates. Standard trick for laser spot detection
+    outdoors."""
     from picamera2 import Picamera2
     picam2 = Picamera2()
     picam2.configure(picam2.create_video_configuration(
@@ -103,13 +111,14 @@ def _open_camera():
     picam2.start()
     time.sleep(1.0)  # let AE/AWB converge before freezing them
     meta = picam2.capture_metadata()
-    picam2.set_controls({
+    controls = {
         "AeEnable": False,
         "AwbEnable": False,
-        "ExposureTime": meta["ExposureTime"],
-        "AnalogueGain": meta["AnalogueGain"],
+        "ExposureTime": meta["ExposureTime"] if exposure_us is None else int(exposure_us),
+        "AnalogueGain": meta["AnalogueGain"] if exposure_us is None else 1.0,
         "ColourGains": meta["ColourGains"],
-    })
+    }
+    picam2.set_controls(controls)
     time.sleep(0.5)
     return picam2
 

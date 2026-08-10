@@ -47,6 +47,10 @@ def main():
     p.add_argument("--tilt", type=float, required=True)
     p.add_argument("--pulse", type=float, default=SPOT_PULSE_S)
     p.add_argument("--outdir", default="/tmp")
+    p.add_argument("--exposure", type=int, default=None,
+                   help="Force exposure in microseconds. In daylight, deliberately "
+                        "under-exposing (e.g. 500-2000) crushes the scene toward black "
+                        "while the laser spot still saturates. Omit for auto.")
     p.add_argument("--dry-run", action="store_true")
     args = p.parse_args()
 
@@ -56,7 +60,7 @@ def main():
     aim(pan, tilt)
     time.sleep(2.0)
 
-    picam2 = _open_camera()
+    picam2 = _open_camera(exposure_us=args.exposure)
     controller = FireController(dry_run=args.dry_run)
     try:
         baseline = picam2.capture_array()
@@ -88,7 +92,20 @@ def main():
         b = cv2.cvtColor(lit, cv2.COLOR_BGR2GRAY)
         diff = cv2.absdiff(b, a)
         cv2.imwrite(f"{args.outdir}/diff.jpg", diff)
-        log.info("peak frame-difference: %.1f (0-255)", float(diff.max()))
+        log.info("peak grayscale frame-difference: %.1f (0-255)", float(diff.max()))
+
+        # 450nm lands overwhelmingly in the blue channel, so a signed
+        # blue-minus-baseline difference discriminates the spot from
+        # general scene/exposure drift far better than grayscale, which
+        # dilutes it across three channels. Reported separately so a weak
+        # grayscale result doesn't mask a clear blue one.
+        import numpy as np
+        blue = lit[:, :, 0].astype(np.int16) - baseline[:, :, 0].astype(np.int16)
+        blue_pos = np.clip(blue, 0, 255).astype(np.uint8)
+        cv2.imwrite(f"{args.outdir}/diff_blue.jpg", blue_pos)
+        by, bx = np.unravel_index(int(blue_pos.argmax()), blue_pos.shape)
+        log.info("peak BLUE-channel increase: %d at (%d, %d); pixels >25: %d",
+                 int(blue_pos.max()), bx, by, int((blue_pos > 25).sum()))
 
         spot = detect_spot_px(baseline, lit)
         if spot is None:

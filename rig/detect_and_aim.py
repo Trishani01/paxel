@@ -99,13 +99,14 @@ EDGE_MARGIN_PX = 5
 
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 PAN_MIN, PAN_MAX = 5, 175
-TILT_MIN, TILT_MAX = 90, 160   # HARD LIMIT changed to 90 2026-08-10 per explicit operator
-                                  # instruction -- new physical setup/rig placement, different
-                                  # geometry than the 105/115 limits from the prior setup
-                                  # (those numbers no longer apply here). 125 = level, historical
-                                  # reference from the old setup, likely needs re-checking too.
-                                  # Narrow on purpose -- widen only after more
-                                  # of the range is mapped the same cautious way.
+TILT_MIN, TILT_MAX = 85, 160   # HARD LIMIT: 90 on 2026-08-10, lowered to 85 on 2026-08-11,
+                                  # both per explicit operator instruction for the current rig
+                                  # placement (rig moved in close to the weed, so targets now
+                                  # compute to much lower tilts -- ~99 rather than ~120).
+                                  # The 105/115 limits from the prior setup no longer apply.
+                                  # NOTE: the "90 = straight down, confirmed unsafe" warning
+                                  # below is from the ORIGINAL bench geometry and does not
+                                  # describe this rig -- 85 is deliberate here, not an oversight.
 PAN_CENTER, TILT_CENTER = 90, 145   # TILT_CENTER=145: search-from-level default
                                      # for normal range. 125 is the spirit-level
                                      # "level" reference (still true), but at this

@@ -61,7 +61,20 @@ BORESIGHT_PX_Y = 216.0
 # If this trim stays small, it is just servo//mount slop and is fine. If it
 # has to keep growing, that is evidence VFOV (or HFOV) is mis-calibrated for
 # this capture path -- re-measure those rather than inflating this.
-TILT_BORESIGHT_TRIM_DEG = -2.0
+#
+# 2026-08-11, first properly MEASURED miss (paper scale placed at target):
+# shot landed 0.8cm high. With a ~12cm lever arm from the rotation axis to
+# the target, atan(0.8/12) = 3.8deg, so -3.8 added here (total -5.8).
+# Cross-checked against the two preceding shots: tilt 125.5 was called "very
+# close" and tilt 121.7 (3.8deg lower) measured 0.8cm high, implying ~3.8deg
+# per 0.8cm -- consistent with the 12cm lever arm, so the geometry and the
+# observation agree.
+#
+# Note this trim is now larger than the boresight conversion it corrects,
+# which is the signal described above: VFOV=9.2 is probably wrong for this
+# capture path. Re-measuring FOV is the principled next step rather than
+# growing this further.
+TILT_BORESIGHT_TRIM_DEG = -5.8
 PAN_BORESIGHT_TRIM_DEG = 0.0
 
 # Reject any box clipped at the frame boundary -- a real, fully-visible

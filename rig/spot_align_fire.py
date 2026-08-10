@@ -291,6 +291,12 @@ def main():
     p.add_argument("--start-tilt", type=float, default=TILT_CENTER)
     p.add_argument("--no-scan", action="store_true",
                    help="Skip the pan sweep; just look at start-pan/start-tilt.")
+    p.add_argument("--dry-run", action="store_true",
+                   help="Exercise the whole path without driving GPIO. Note the spot will "
+                        "never be visible (no actual emission), so this always aborts at "
+                        "iteration 1 -- that is the expected result, and it still validates "
+                        "camera setup, detection, the threaded capture-during-pulse, and the "
+                        "abort paths.")
     args = p.parse_args()
 
     targets = find_targets(args.start_pan, args.start_tilt, wide_scan=not args.no_scan)
@@ -315,7 +321,7 @@ def main():
     time.sleep(SERVO_SETTLE_S)
 
     picam2 = None
-    controller = FireController()
+    controller = FireController(dry_run=args.dry_run)
     try:
         picam2 = _open_camera()
         aligned = align_loop(controller, picam2, est_pan, est_tilt)

@@ -89,7 +89,12 @@ DEDUP_TOLERANCE_DEG = 8.0
 # before the rig was relocated), and the empirical tilt trim below was
 # reset to 0 at the same time since it had been compensating for the wrong
 # constant. Re-derive the trim fresh from here.
-STANDOFF_CM = 5.0
+# STANDOFF_CM corrected 5.0->1.0cm 2026-08-10 per operator's real measurement
+# (nozzle to target top was 1cm). This is a 5x correction from the old
+# bench-default guess, and lands very close to the 0.9cm standoff that
+# PAN_LATERAL_OFFSET_CM below was independently measured at -- a good
+# consistency check that this number is now roughly right.
+STANDOFF_CM = 1.0
 CAM_ALONG_AXIS_CM = 11.0
 CAM_PERPENDICULAR_CM = 3.25
 TILT_PARALLAX_DEG = math.degrees(math.atan(CAM_PERPENDICULAR_CM / (STANDOFF_CM + CAM_ALONG_AXIS_CM)))
@@ -107,30 +112,19 @@ PAN_LATERAL_OFFSET_CM = 0.3
 PAN_PARALLAX_DEG = math.degrees(math.atan(PAN_LATERAL_OFFSET_CM / STANDOFF_CM))
 
 # Empirical trim on top of the physics-model parallax above, from live
-# fire-and-measure iteration -- NOT derived, measured, and NOT distance-
-# calibrated (no reliable standoff was available to convert cm to degrees
-# properly -- these use a rough ~1deg/cm ratio from the data points we
-# have). RESET to 0 2026-08-07 when CAM_PERPENDICULAR_CM was corrected
-# 1.5->3.25cm -- the prior -2.5deg had been compensating for the wrong
-# physics constant, so it no longer means anything against the corrected
-# baseline. Re-derived after the parallax-compounding bug fix + pan
-# parallax model: two shots landed within 2.5mm of target (both axes) --
-# +0.25deg applied. Next shot still landed 1cm low -> another +1.0deg
-# added on top (total +1.25). Then operator manually walked a live target
-# in via direct fixed-angle commands (char_test.py --pan/--tilt) to a
-# confirmed hit at pan=114.0/tilt=126.0, while the detection pipeline's
-# nozzle_fire_angle() for that same physical target had computed pan=112.0/
-# tilt=117.7 -- a clean, ground-truth residual of pan +2.0deg, tilt +8.3deg,
-# added on top here (total tilt +9.55). Tilt residual this large suggests
-# STANDOFF_CM (still an unverified 5.0cm guess) is significantly wrong for
-# this real setup -- worth re-deriving the physics constant properly next,
-# rather than continuing to stack empirical trim indefinitely.
-TILT_EMPIRICAL_TRIM_DEG = 9.55
+# fire-and-measure iteration -- NOT derived, measured. RESET to 0 2026-08-10
+# when STANDOFF_CM was corrected 5.0->1.0cm (real measurement) -- the prior
+# +9.55/+2.25 trims had accumulated specifically to compensate for the
+# wrong 5cm distance assumption (large tilt residual was the tell), so they
+# no longer mean anything against the corrected baseline. Also a new
+# physical setup as of 2026-08-10 -- re-derive fresh from here rather than
+# carrying old trim history forward.
+TILT_EMPIRICAL_TRIM_DEG = 0.0
 
-# See TILT_EMPIRICAL_TRIM_DEG above -- same live-calibration caveats apply,
-# including the ground-truth +2.0deg residual folded in here (total +2.25).
-# Positive = correct a target that landed too far right.
-PAN_EMPIRICAL_TRIM_DEG = 2.25
+# See TILT_EMPIRICAL_TRIM_DEG above -- same reset, same reasoning.
+# Positive = correct a target that landed too far right (increasing pan
+# moves the aim LEFT, per the inverted pan convention).
+PAN_EMPIRICAL_TRIM_DEG = 0.0
 
 kit = ServoKit(channels=16)
 model = YOLO(MODEL)

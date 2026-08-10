@@ -38,11 +38,21 @@ log = logging.getLogger("measure_fov")
 SETTLE_S = 2.5   # generous: a mis-measured shift here corrupts the result
 
 
-def _gray(frame):
-    return cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY).astype(np.float32)
+# The laser barrel occupies roughly the bottom two-thirds of the frame and is
+# rigidly bolted to the camera, so it does NOT move relative to it. A first
+# attempt correlating whole frames returned ~0.2px for a commanded 2deg,
+# because the static barrel dominated the correlation. Restrict to the strip
+# of real ground visible above it.
+ROI_TOP = 0
+ROI_BOTTOM = 210
 
 
-def measure_axis(picam2, axis, base_pan, base_tilt, step, n_steps):
+def _gray(frame, roi_bottom=ROI_BOTTOM):
+    g = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    return np.ascontiguousarray(g[ROI_TOP:roi_bottom, :])
+
+
+def measure_axis(picam2, axis, base_pan, base_tilt, step, n_steps, roi_bottom):
     """Returns a list of (degrees_moved, pixels_shifted) samples."""
     samples = []
     for i in range(n_steps):
@@ -54,7 +64,7 @@ def measure_axis(picam2, axis, base_pan, base_tilt, step, n_steps):
             tilt = base_tilt + (a if axis == "tilt" else 0)
             aim(clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX))
             time.sleep(SETTLE_S)
-            frame = _gray(picam2.capture_array())
+            frame = _gray(picam2.capture_array(), roi_bottom)
             if label == "from":
                 first = frame
             else:
@@ -80,18 +90,24 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--pan", type=float, default=90.0, help="Base pan to measure around.")
     p.add_argument("--tilt", type=float, default=110.0, help="Base tilt to measure around.")
-    p.add_argument("--step", type=float, default=2.0, help="Degrees per step.")
-    p.add_argument("--steps", type=int, default=3, help="Number of steps per axis.")
+    p.add_argument("--step", type=float, default=1.0,
+                   help="Degrees per step. Kept small because the usable ROI is only "
+                        "~210px tall -- too large a tilt step scrolls the scene out of it "
+                        "and destroys the correlation.")
+    p.add_argument("--steps", type=int, default=4, help="Number of steps per axis.")
+    p.add_argument("--roi-bottom", type=int, default=ROI_BOTTOM,
+                   help="Bottom row of the ground strip, i.e. where the barrel starts.")
     args = p.parse_args()
 
     picam2 = _open_camera()
     try:
         h, w = picam2.capture_array().shape[:2]
+        log.info("correlating only rows %d-%d (ground strip above the barrel)", ROI_TOP, args.roi_bottom)
         log.info("frame is %dx%d; current constants HFOV=%.1f VFOV=%.1f", w, h, HFOV, VFOV)
 
         for axis, dim, current in (("pan", w, HFOV), ("tilt", h, VFOV)):
             log.info("=== %s ===", axis.upper())
-            samples = measure_axis(picam2, axis, args.pan, args.tilt, args.step, args.steps)
+            samples = measure_axis(picam2, axis, args.pan, args.tilt, args.step, args.steps, args.roi_bottom)
             if not samples:
                 log.info("%s: no usable samples", axis)
                 continue

@@ -34,12 +34,11 @@ EDGE_MARGIN_PX = 5
 
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 PAN_MIN, PAN_MAX = 5, 175
-TILT_MIN, TILT_MAX = 105, 160   # HARD LIMIT raised back 100->105 2026-08-07 per explicit
-                                  # operator instruction. 115 was confirmed 2026-07-31 via
-                                  # incremental hand-held testing; 100-115 NOT verified the
-                                  # same careful way -- operator's direct call throughout,
-                                  # made with awareness of the prior servo failure history
-                                  # in this range. 125 = level.
+TILT_MIN, TILT_MAX = 90, 160   # HARD LIMIT changed to 90 2026-08-10 per explicit operator
+                                  # instruction -- new physical setup/rig placement, different
+                                  # geometry than the 105/115 limits from the prior setup
+                                  # (those numbers no longer apply here). 125 = level, historical
+                                  # reference from the old setup, likely needs re-checking too.
                                   # Narrow on purpose -- widen only after more
                                   # of the range is mapped the same cautious way.
 PAN_CENTER, TILT_CENTER = 90, 145   # TILT_CENTER=145: search-from-level default

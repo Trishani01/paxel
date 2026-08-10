@@ -35,7 +35,12 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
   testing on 2026-07-31; 105-115 was NOT re-verified the same way -- this
   was the operator's direct call throughout, made with awareness of the
   prior servo failure history in this range (original MG996R stripped
-  after being pushed into unverified territory). Never pass under 105.
+  after being pushed into unverified territory).
+- 2026-08-10: New physical setup/rig placement -- HARD LIMIT changed to 90,
+  per explicit operator instruction. The 105/115 numbers above are from the
+  prior setup's geometry and no longer apply here; TILT_CENTER=125 (the
+  "level" reference) is also from the old setup and likely needs
+  re-checking against this one. Never pass under 90.
 - Servo limits: PAN 5–175, TILT 15–175. Exceeding these stalls the servos.
 - Laser is Class 4. Fire-control code may be written and tested cold, but
   never assume the emitter is live.

@@ -51,8 +51,14 @@ RECHECK_CENTER_TOLERANCE_FRAC = 0.5   # fraction of min(w,h) from the boresight
 # Re-measure with spot_probe.py if the camera or emitter is remounted, or if
 # the working standoff changes materially (the spot's pixel does shift with
 # target distance, since camera and beam are not coaxial).
-BORESIGHT_PX_X = 677.0
-BORESIGHT_PX_Y = 216.0
+# Re-measured 2026-08-11 at the current rig position: (646, 198). The prior
+# value (677, 216) had drifted only 31px -- which importantly RULES OUT a
+# stale boresight as the cause of the large aiming errors, since a +15.7deg
+# pan trim is ~1225px at HFOV=16.4. The boresight is sound; the pixel->degree
+# conversion is not. See aim_converge.py, which closes the loop on camera
+# feedback and needs no FOV constant at all.
+BORESIGHT_PX_X = 646.0
+BORESIGHT_PX_Y = 198.0
 
 # Small operator-observed residual applied AFTER the boresight conversion.
 # 2026-08-11: first boresight-aimed shot landed "very close", operator

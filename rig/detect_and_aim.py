@@ -28,7 +28,7 @@ LOW_BIAS = 0.8        # aim toward crown, not box center
 # same target is still where we aimed" -- it now only verifies "a target is
 # still visible somewhere in frame", so it can be satisfied by a DIFFERENT
 # nearby weed. Tighten again once the trim is folded into the boresight pixel.
-RECHECK_CENTER_TOLERANCE_FRAC = 0.9   # fraction of min(w,h) from the boresight
+RECHECK_CENTER_TOLERANCE_FRAC = 0.5   # fraction of min(w,h) from the boresight
 
 # BORESIGHT: the pixel where the beam actually lands, measured directly by
 # firing a pulse and photographing it (spot_probe.py). Three pulses on
@@ -203,21 +203,30 @@ def pixel_to_angles(x, y, w, h, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):
 
     Do not add a parallax/offset term to the result -- the boresight
     reference already accounts for it, and adding one would double-count."""
-    pan  = ref_pan  - ((x - BORESIGHT_PX_X) / w) * HFOV + PAN_BORESIGHT_TRIM_DEG
-    tilt = ref_tilt - ((y - BORESIGHT_PX_Y) / h) * VFOV + TILT_BORESIGHT_TRIM_DEG
+    pan  = ref_pan  - ((x - BORESIGHT_PX_X) / w) * HFOV
+    tilt = ref_tilt - ((y - BORESIGHT_PX_Y) / h) * VFOV
     return clamp(pan, PAN_MIN, PAN_MAX), clamp(tilt, TILT_MIN, TILT_MAX)
 
 
 def nozzle_fire_angle(camera_pan, camera_tilt):
-    """Identity as of 2026-08-11 -- kept so existing callers keep working.
+    """Applies the boresight trim ONCE, as the last step before firing, to an
+    angle at which the camera has already VERIFIED the target.
 
-    Previously this applied the camera->nozzle parallax model plus stacked
-    empirical trims. That is now handled upstream and exactly, by
-    pixel_to_angles() referencing BORESIGHT_PX_* instead of frame centre:
-    an angle that puts the target on the boresight pixel IS the firing
-    angle, so there is nothing left to add here. Applying an offset on top
-    would double-count it."""
-    return clamp(camera_pan, PAN_MIN, PAN_MAX), clamp(camera_tilt, TILT_MIN, TILT_MAX)
+    Why the trim lives here and not in pixel_to_angles() (regression found
+    live 2026-08-11): camera and emitter move together on one pair of servos,
+    so folding the trim into pixel_to_angles() tilts the camera 5.8deg past
+    the target before the verification capture -- which pushes the target out
+    of the narrow strip of ground visible above the barrel. YOLO then saw
+    nothing at all and every shot aborted "lost before firing", regardless of
+    confidence thresholds or re-check tolerance.
+
+    Correct order, which find_and_wait_fire.py already implements: converge
+    the camera on the target and verify it there (target on the boresight
+    pixel, plainly visible), THEN offset by the trim and fire immediately.
+    Do not re-check confidence after this call -- by design the camera is no
+    longer looking at the target once the offset is applied."""
+    return (clamp(camera_pan + PAN_BORESIGHT_TRIM_DEG, PAN_MIN, PAN_MAX),
+            clamp(camera_tilt + TILT_BORESIGHT_TRIM_DEG, TILT_MIN, TILT_MAX))
 
 
 def best_detection(near_center=False, ref_pan=PAN_CENTER, ref_tilt=TILT_CENTER):

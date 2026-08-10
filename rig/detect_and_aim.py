@@ -92,8 +92,20 @@ BORESIGHT_PX_Y = 216.0
 # dropping to a 1cm standoff shifts the required correction by ~1.65deg.
 # After any change in working height, re-measure the boresight with
 # spot_probe.py (one pulse) and re-verify with a single shot.
-TILT_BORESIGHT_TRIM_DEG = -5.8
-PAN_BORESIGHT_TRIM_DEG = 0.0
+# 2026-08-11, derived from a DEAD-CENTRE hit: the scan computed a firing angle
+# of (64.3, 97.3) but the shot that actually landed dead centre was at
+# (80, 107) -- a residual of +15.7 pan, +9.7 tilt, folded in here. Then the
+# rig was moved in closer and the operator measured the target 0.8cm lower;
+# at the 0.2cm/deg ratio confirmed twice (0.8cm/3.8deg and 2cm/10deg) that is
+# -4 deg of tilt, giving -0.1 net.
+#
+# The pan residual being this large (15.7deg ~= 1225px at HFOV=16.4) is itself
+# evidence BORESIGHT_PX_X and/or HFOV are wrong -- folding it into the
+# boresight would put it at x=-548, off the frame. Kept as a trim because it
+# is what empirically hits, but the underlying constants still need a proper
+# re-measure.
+TILT_BORESIGHT_TRIM_DEG = -0.1
+PAN_BORESIGHT_TRIM_DEG = 15.7
 
 # Reject any box clipped at the frame boundary -- a real, fully-visible
 # weed shouldn't be touching the edge; a box that does is a partial view of

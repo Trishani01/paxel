@@ -75,8 +75,9 @@ MAX_STEP_DEG = 6.0        # never command a huge jump off one noisy reading
 # Spot detection. The laser saturates the sensor, so the frame difference at
 # the spot is large; anything below this is "no spot seen" rather than a
 # faint one, and we abort instead of guessing.
-SPOT_MIN_DIFF = 25.0      # 0-255 mean-abs-diff at the spot's peak
-SPOT_MASK_FRAC = 0.6      # pixels above this fraction of peak form the blob
+SPOT_MIN_DIFF = 60.0      # 0-255 blue-channel increase at the spot's peak
+SPOT_CORE_FRAC = 0.85     # keep only pixels near the peak -- the saturated
+                          # core, not the wide diffuse glow around it
 
 # If the detected target jumps further than this between iterations we've
 # almost certainly latched onto a different plant -- abort, don't chase it.
@@ -150,23 +151,43 @@ def detect_target_px(img):
 def detect_spot_px(baseline, lit):
     """Locate the beam spot by differencing an unlit and a lit frame.
     Differencing (rather than absolute brightness thresholding) is what
-    makes this robust to scene brightness, the work light, and soil/foliage
-    albedo -- only the thing that CHANGED between the two frames survives.
-    Returns (x, y) in pixels, or None if no convincing spot."""
-    a = cv2.cvtColor(baseline, cv2.COLOR_BGR2GRAY)
-    b = cv2.cvtColor(lit, cv2.COLOR_BGR2GRAY)
-    diff = cv2.absdiff(b, a)
-    diff = cv2.GaussianBlur(diff, (9, 9), 0)
+    makes this robust to scene brightness, sunlight, and soil/foliage
+    albedo -- only what CHANGED between the two frames survives.
+
+    Works on the BLUE channel, signed, NOT grayscale. Measured live
+    2026-08-11 in daylight: the same pulse gave a grayscale peak of 25
+    (indistinguishable from noise) but a blue-channel peak of 255, fully
+    saturated. 450nm lands almost entirely in blue, so converting to
+    grayscale averages the signal down by ~3x against unchanged red and
+    green -- enough to lose it entirely.
+
+    Also isolates the saturated CORE rather than taking a centroid over
+    everything above a threshold: a 10W beam floods the surrounding area
+    with diffuse blue scatter (that same frame had 100k pixels above a
+    modest threshold), so a naive centroid reports the middle of the glow
+    instead of the spot. Thresholding near the peak and keeping the largest
+    connected blob picks out the actual impact point."""
+    a = baseline[:, :, 0].astype(np.int16)
+    b = lit[:, :, 0].astype(np.int16)
+    diff = np.clip(b - a, 0, 255).astype(np.uint8)
+    diff = cv2.GaussianBlur(diff, (5, 5), 0)
 
     peak = float(diff.max())
     if peak < SPOT_MIN_DIFF:
-        log.info("spot not seen (peak frame-diff %.1f < %.1f)", peak, SPOT_MIN_DIFF)
+        log.info("spot not seen (peak blue-channel diff %.1f < %.1f)", peak, SPOT_MIN_DIFF)
         return None
 
-    ys, xs = np.nonzero(diff >= peak * SPOT_MASK_FRAC)
-    if len(xs) == 0:
+    mask = (diff >= peak * SPOT_CORE_FRAC).astype(np.uint8)
+    n, labels, stats, centroids = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    if n <= 1:
         return None
-    return float(xs.mean()), float(ys.mean())
+
+    # label 0 is background; take the largest real component
+    idx = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    area = int(stats[idx, cv2.CC_STAT_AREA])
+    cx, cy = centroids[idx]
+    log.info("spot core: %d px at (%.0f, %.0f), blue peak %.0f", area, cx, cy, peak)
+    return float(cx), float(cy)
 
 
 def pulse_and_capture(controller, picam2, conf):

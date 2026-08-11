@@ -47,7 +47,10 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
   Never pass under 85.
 - 2026-08-11: HARD LIMIT raised to 95 per explicit operator instruction.
   Targets were computing to exactly 85 (i.e. clamped) and then not being
-  visible there. Never pass under 95.
+  visible there. REVERTED same day back to 85: the target was only
+  detectable during the tilt=85 sweep (at 85 the camera looks low enough
+  to bring the ground into its narrow visible strip), so a 95 floor
+  deleted the only angle that could see it. Never pass under 85.
 - 2026-08-10: Platform is inclined ~15deg, lifted on the laser side. Note
   this makes TILT_CENTER=125 ("level", measured on the old flat mounting)
   no longer a true horizontal reference on this rig.

@@ -10,7 +10,7 @@ log = logging.getLogger("detect_and_aim")
 # --- config ---
 MODEL = "../weights/best.pt"   # fixed 2026-07-31: stale path from pre-merge ~/orchard layout
 FRAME = "/home/pi/orchard/frame.jpg"
-MODEL_CONF = 0.25    # YOLO inference threshold -- distinct from FIRE_CONF_GATE
+MODEL_CONF = 0.20    # YOLO inference threshold -- distinct from FIRE_CONF_GATE
                       # (fire_control.py), which is re-checked again at fire time
 LOW_BIAS = 0.8        # aim toward crown, not box center
 
@@ -132,7 +132,7 @@ EDGE_MARGIN_PX = 5
 
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
 PAN_MIN, PAN_MAX = 5, 175
-TILT_MIN, TILT_MAX = 95, 160   # HARD LIMIT: 90 on 2026-08-10, lowered to 85 on 2026-08-11,
+TILT_MIN, TILT_MAX = 85, 160   # HARD LIMIT: 90 on 2026-08-10, lowered to 85 on 2026-08-11,
                                   # both per explicit operator instruction for the current rig
                                   # placement (rig moved in close to the weed, so targets now
                                   # compute to much lower tilts -- ~99 rather than ~120).

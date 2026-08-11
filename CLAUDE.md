@@ -63,6 +63,15 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
   remount invalidates the constants. This is why alignment moved to
   closed-loop beam-spot feedback (spot_align_fire.py) rather than more
   constant-fitting.
+- 2026-08-11 HARD RULE: never fire with nozzle-to-target distance above
+  1.4cm. Beyond that the beam is too far past the sub-1cm focal point and
+  power density drops off. NOTE this is NOT achievable by changing tilt --
+  for a weed at a fixed spot the aim angle is whatever points at it, and the
+  slant range is sqrt(height^2 + horizontal_offset^2). Shortening it requires
+  physically lowering or advancing the rig. Nothing in the code currently
+  measures range, so this rule cannot be enforced in software yet; the pilot
+  beam could serve as a rangefinder (its pixel position shifts with distance,
+  since camera and beam are not coaxial) -- that is the way to automate it.
 - Servo limits: PAN 5–175, TILT 15–175. Exceeding these stalls the servos.
 - Laser is Class 4. Fire-control code may be written and tested cold, but
   never assume the emitter is live.

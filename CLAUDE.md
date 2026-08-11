@@ -72,6 +72,15 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
   measures range, so this rule cannot be enforced in software yet; the pilot
   beam could serve as a rangefinder (its pixel position shifts with distance,
   since camera and beam are not coaxial) -- that is the way to automate it.
+- 2026-08-11: CLEAN THE OUTPUT LENS REGULARLY. Firing at 1-2cm standoff puts
+  the lens centimetres from burning plant matter, and soot builds up fast
+  enough to gut output within a single session. Measured the same shot before
+  and after a clean: blue peak 95 -> 255 (saturated), pixels above threshold
+  3,863 -> 769,510. It presents as "the laser has gone weak" and is easily
+  mistaken for diode degradation or a power problem. Check the lens FIRST.
+  Quick check: fire 2s at a fixed angle and compare the blue-channel peak
+  against a known-good reading (see the measurement snippet used in this
+  session, or spot_probe.py).
 - Servo limits: PAN 5–175, TILT 15–175. Exceeding these stalls the servos.
 - Laser is Class 4. Fire-control code may be written and tested cold, but
   never assume the emitter is live.

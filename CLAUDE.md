@@ -45,6 +45,9 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
   instruction after moving the rig in close to the weed (targets now
   compute to ~99 tilt rather than ~120, so 90 left little headroom).
   Never pass under 85.
+- 2026-08-11: HARD LIMIT raised to 95 per explicit operator instruction.
+  Targets were computing to exactly 85 (i.e. clamped) and then not being
+  visible there. Never pass under 95.
 - 2026-08-10: Platform is inclined ~15deg, lifted on the laser side. Note
   this makes TILT_CENTER=125 ("level", measured on the old flat mounting)
   no longer a true horizontal reference on this rig.

@@ -108,13 +108,25 @@ class Pilot:
             atexit.unregister(self.off)
 
 
+def _auto_exposure(picam2):
+    """Hand exposure back to the camera's AE for TARGET frames.
+
+    A single locked exposure cannot serve every servo position at night --
+    locking it caused detection to fail everywhere, while the earlier scans
+    (which used rpicam-jpeg, auto-exposing every frame) found targets fine.
+    The pilot frames still get a locked short exposure; only target detection
+    wants AE."""
+    picam2.set_controls({"AeEnable": True, "AwbEnable": True})
+    time.sleep(0.8)
+
+
 def _set_exposure(picam2, us, gain=None):
     """gain=None keeps whatever gain is currently set. Passing gain=1.0 for
     the NORMAL exposure was a bug: it discarded the auto-converged gain and
     left the frame too dark for YOLO to see the weed at all, so alignment
     failed on iteration 1 even though the scan had just detected it. Only the
     short pilot exposure wants a forced low gain."""
-    controls = {"ExposureTime": int(us)}
+    controls = {"AeEnable": False, "ExposureTime": int(us)}
     if gain is not None:
         controls["AnalogueGain"] = gain
     picam2.set_controls(controls)
@@ -171,7 +183,8 @@ def find_viewing_position(start_pan, start_tilt, picam2=None):
         for pan in pans:
             aim(pan, tilt)
             time.sleep(1.0)
-            det = detect_target_px(picam2.capture_array() if picam2 else capture())
+            _auto_exposure(picam2)
+            det = detect_target_px(picam2.capture_array())
             if det is not None:
                 log.info("target visible from pan=%d tilt=%.1f (conf=%.2f at px %.0f,%.0f)",
                          pan, tilt, det[0], det[1], det[2])
@@ -190,7 +203,7 @@ def align(picam2, pilot, pan, tilt, normal_exposure_us, normal_gain):
 
         # 1. target, at normal exposure, pilot off
         pilot.off()
-        _set_exposure(picam2, normal_exposure_us, gain=normal_gain)
+        _auto_exposure(picam2)
         det = detect_target_px(picam2.capture_array())
         if det is None:
             log.info("iter %d: target not visible at (%.1f,%.1f)", i, pan, tilt)

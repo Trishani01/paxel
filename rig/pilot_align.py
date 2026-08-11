@@ -141,6 +141,44 @@ def detect_pilot_px(baseline, lit):
     return float(cents[i][0]), float(cents[i][1]), peak, int(stats[i, cv2.CC_STAT_AREA])
 
 
+
+def find_viewing_position(start_pan, start_tilt, picam2=None):
+    """Sweep until the target is VISIBLE, and return the servo position we
+    were sitting at when we saw it -- not a computed target angle.
+
+    find_targets() returns where it thinks the target IS, derived from the
+    boresight and FOV constants. Jumping straight there before looking was
+    losing the target on iteration 1: those constants are wrong, so the jump
+    lands the target outside the narrow strip of ground visible above the
+    barrel, and the loop aborts before it can correct anything.
+
+    Starting from a position where the target is known to be in view lets the
+    closed loop do its job -- it only ever needs to see the target and the
+    pilot in the same frame, and it measures its own gain from there."""
+    from detect_and_aim import SCAN_PAN_STEP_DEG, SCAN_TILT_DROP_DEG
+    tilts = []
+    for t in (start_tilt, start_tilt - SCAN_TILT_DROP_DEG, start_tilt + SCAN_TILT_DROP_DEG):
+        t = clamp(t, TILT_MIN, TILT_MAX)
+        if t not in tilts:
+            tilts.append(t)
+
+    pans = list(dict.fromkeys(
+        list(range(int(start_pan), int(PAN_MAX) + 1, SCAN_PAN_STEP_DEG)) +
+        list(range(int(start_pan), int(PAN_MIN) - 1, -SCAN_PAN_STEP_DEG))
+    ))
+
+    for tilt in tilts:
+        for pan in pans:
+            aim(pan, tilt)
+            time.sleep(1.0)
+            det = detect_target_px(picam2.capture_array() if picam2 else capture())
+            if det is not None:
+                log.info("target visible from pan=%d tilt=%.1f (conf=%.2f at px %.0f,%.0f)",
+                         pan, tilt, det[0], det[1], det[2])
+                return float(pan), float(tilt), det[0]
+    return None
+
+
 def align(picam2, pilot, pan, tilt, normal_exposure_us, normal_gain):
     """Move until the pilot spot sits on the target. Returns (pan,tilt,conf)."""
     pan_gain, tilt_gain = INIT_PAN_GAIN, INIT_TILT_GAIN
@@ -236,14 +274,15 @@ def main():
                    help="Align and report, never fire. Use this first.")
     args = p.parse_args()
 
-    targets = find_targets(args.start_pan, args.start_tilt, wide_scan=not args.no_scan)
-    if not targets:
-        log.info("no detection anywhere in scan")
-        return
-    conf, pan, tilt = max(targets, key=lambda t: t[0])
-    log.info("starting from conf=%.2f pan=%.1f tilt=%.1f", conf, pan, tilt)
-
     picam2 = _open_camera()
+    found = find_viewing_position(args.start_pan, args.start_tilt, picam2)
+    if found is None:
+        log.info("no detection anywhere in scan")
+        picam2.stop()
+        return
+    pan, tilt, conf = found
+    log.info("starting from a position where the target IS visible: "
+             "pan=%.1f tilt=%.1f conf=%.2f", pan, tilt, conf)
     _meta = picam2.capture_metadata()
     normal_exposure, normal_gain = _meta["ExposureTime"], _meta["AnalogueGain"]
     pilot = Pilot(duty=args.duty)

@@ -43,11 +43,11 @@ import cv2
 import numpy as np
 
 from detect_and_aim import (
-    find_targets, aim, capture, clamp,
+    find_targets, aim, capture, clamp, FRAME,
     PAN_CENTER, TILT_CENTER, PAN_MIN, PAN_MAX, TILT_MIN, TILT_MAX,
     HFOV, VFOV, SERVO_SETTLE_S,
 )
-from spot_align_fire import detect_target_px, _open_camera
+from spot_align_fire import detect_target_px
 from fire_control import FireController, FIRE_PIN_BCM, MAX_DWELL_S
 
 log = logging.getLogger("pilot_align")
@@ -108,29 +108,21 @@ class Pilot:
             atexit.unregister(self.off)
 
 
-def _auto_exposure(picam2):
-    """Hand exposure back to the camera's AE for TARGET frames.
+def capture_short(shutter_us=PILOT_EXPOSURE_US):
+    """rpicam-jpeg with a deliberately short shutter, for pilot-spot frames.
 
-    A single locked exposure cannot serve every servo position at night --
-    locking it caused detection to fail everywhere, while the earlier scans
-    (which used rpicam-jpeg, auto-exposing every frame) found targets fine.
-    The pilot frames still get a locked short exposure; only target detection
-    wants AE."""
-    picam2.set_controls({"AeEnable": True, "AwbEnable": True})
-    time.sleep(0.8)
-
-
-def _set_exposure(picam2, us, gain=None):
-    """gain=None keeps whatever gain is currently set. Passing gain=1.0 for
-    the NORMAL exposure was a bug: it discarded the auto-converged gain and
-    left the frame too dark for YOLO to see the weed at all, so alignment
-    failed on iteration 1 even though the scan had just detected it. Only the
-    short pilot exposure wants a forced low gain."""
-    controls = {"AeEnable": False, "ExposureTime": int(us)}
-    if gain is not None:
-        controls["AnalogueGain"] = gain
-    picam2.set_controls(controls)
-    time.sleep(0.4)
+    Everything here uses rpicam-jpeg rather than picamera2. Measured tonight:
+    the same scene and servo positions gave conf 0.73 detections through
+    rpicam-jpeg and NOTHING at all through picamera2, so the picamera2 path was
+    the reason pilot alignment kept reporting no target. rpicam-jpeg also
+    auto-exposes per frame, which matters at night where one locked exposure
+    cannot serve every servo position."""
+    import subprocess
+    subprocess.run([
+        "rpicam-jpeg", "-o", FRAME, "-t", "700", "--width", "1280", "--height", "720",
+        "-n", "--shutter", str(int(shutter_us)), "--gain", "1",
+    ], check=True, capture_output=True)
+    return cv2.imread(FRAME)
 
 
 def detect_pilot_px(baseline, lit):
@@ -154,7 +146,7 @@ def detect_pilot_px(baseline, lit):
 
 
 
-def find_viewing_position(start_pan, start_tilt, picam2=None):
+def find_viewing_position(start_pan, start_tilt):
     """Sweep until the target is VISIBLE, and return the servo position we
     were sitting at when we saw it -- not a computed target angle.
 
@@ -168,8 +160,11 @@ def find_viewing_position(start_pan, start_tilt, picam2=None):
     closed loop do its job -- it only ever needs to see the target and the
     pilot in the same frame, and it measures its own gain from there."""
     from detect_and_aim import SCAN_PAN_STEP_DEG, SCAN_TILT_DROP_DEG
+    # Operator constrained the useful tilt band to 85-115 on 2026-08-11, so
+    # step DOWN from start_tilt rather than bracketing it -- 125 is outside
+    # the band and was wasting a full pan sweep.
     tilts = []
-    for t in (start_tilt, start_tilt - SCAN_TILT_DROP_DEG, start_tilt + SCAN_TILT_DROP_DEG):
+    for t in (start_tilt, start_tilt - 10, start_tilt - 20):
         t = clamp(t, TILT_MIN, TILT_MAX)
         if t not in tilts:
             tilts.append(t)
@@ -183,8 +178,7 @@ def find_viewing_position(start_pan, start_tilt, picam2=None):
         for pan in pans:
             aim(pan, tilt)
             time.sleep(1.0)
-            _auto_exposure(picam2)
-            det = detect_target_px(picam2.capture_array())
+            det = detect_target_px(capture())
             if det is not None:
                 log.info("target visible from pan=%d tilt=%.1f (conf=%.2f at px %.0f,%.0f)",
                          pan, tilt, det[0], det[1], det[2])
@@ -192,7 +186,7 @@ def find_viewing_position(start_pan, start_tilt, picam2=None):
     return None
 
 
-def align(picam2, pilot, pan, tilt, normal_exposure_us, normal_gain):
+def align(pilot, pan, tilt):
     """Move until the pilot spot sits on the target. Returns (pan,tilt,conf)."""
     pan_gain, tilt_gain = INIT_PAN_GAIN, INIT_TILT_GAIN
     prev = None
@@ -203,19 +197,17 @@ def align(picam2, pilot, pan, tilt, normal_exposure_us, normal_gain):
 
         # 1. target, at normal exposure, pilot off
         pilot.off()
-        _auto_exposure(picam2)
-        det = detect_target_px(picam2.capture_array())
+        det = detect_target_px(capture())
         if det is None:
             log.info("iter %d: target not visible at (%.1f,%.1f)", i, pan, tilt)
             return None
         conf, tx, ty = det
 
         # 2. pilot spot, at short exposure, differenced against pilot-off
-        _set_exposure(picam2, PILOT_EXPOSURE_US, gain=1.0)
-        dark = picam2.capture_array()
+        dark = capture_short()
         pilot.on()
         time.sleep(0.3)
-        lit = picam2.capture_array()
+        lit = capture_short()
         pilot.off()
         spot = detect_pilot_px(dark, lit)
         if spot is None:
@@ -287,23 +279,18 @@ def main():
                    help="Align and report, never fire. Use this first.")
     args = p.parse_args()
 
-    picam2 = _open_camera()
-    found = find_viewing_position(args.start_pan, args.start_tilt, picam2)
+    found = find_viewing_position(args.start_pan, args.start_tilt)
     if found is None:
         log.info("no detection anywhere in scan")
-        picam2.stop()
         return
     pan, tilt, conf = found
     log.info("starting from a position where the target IS visible: "
              "pan=%.1f tilt=%.1f conf=%.2f", pan, tilt, conf)
-    _meta = picam2.capture_metadata()
-    normal_exposure, normal_gain = _meta["ExposureTime"], _meta["AnalogueGain"]
     pilot = Pilot(duty=args.duty)
     try:
-        result = align(picam2, pilot, pan, tilt, normal_exposure, normal_gain)
+        result = align(pilot, pan, tilt)
     finally:
         pilot.close()        # release BCM18 before FireController claims it
-        picam2.stop()
 
     if result is None:
         log.info("alignment failed -- NOT firing")

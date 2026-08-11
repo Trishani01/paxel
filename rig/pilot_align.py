@@ -56,9 +56,20 @@ FIRE_SIGNAL = "/tmp/fire_now"
 ABORT_SIGNAL = "/tmp/fire_abort"
 WAIT_TIMEOUT_S = 180.0
 
-PILOT_DUTY = 0.08        # fraction of full power; raise only if unseen
-PWM_FREQ_HZ = 1000
-PILOT_EXPOSURE_US = 1500  # short: crushes the scene so the spot stands out
+# Measured 2026-08-11 by stepping duty/frequency/shutter and reading the blue
+# channel. FREQUENCY IS CRITICAL: at 1kHz the driver cannot follow the pulses
+# and the beam never appears (blue peak ~20 at ANY duty, indistinguishable
+# from noise -- which is why the first pilot attempt failed). At 100Hz it
+# tracks properly. 50Hz is worse again, almost certainly the short shutter
+# landing in an off-phase.
+#
+# An 8ms shutter integrates several PWM cycles, which is what lets the duty
+# drop to ~10-15% and still be seen (peak 50 vs a threshold of 35) -- low
+# enough to leave no mark, matching the dim beam the operator observed from a
+# floating signal wire.
+PILOT_DUTY = 0.15
+PWM_FREQ_HZ = 100
+PILOT_EXPOSURE_US = 8000
 
 MAX_ITERS = 6
 HIT_TOLERANCE_PX = 20.0
@@ -69,8 +80,8 @@ INIT_PAN_GAIN = HFOV / 1280.0    # starting guess only; measured after 1st move
 INIT_TILT_GAIN = VFOV / 720.0
 GAIN_LO, GAIN_HI = 1e-4, 2.0
 
-SPOT_MIN_BLUE = 40.0
-SPOT_CORE_FRAC = 0.85
+SPOT_MIN_BLUE = 35.0
+SPOT_CORE_FRAC = 0.80
 
 
 class Pilot:

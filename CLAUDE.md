@@ -81,6 +81,17 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
   Quick check: fire 2s at a fixed angle and compare the blue-channel peak
   against a known-good reading (see the measurement snippet used in this
   session, or spot_probe.py).
+- 2026-08-11 OPEN ITEM: cutting effectiveness has not returned to the level
+  seen in the early 24V runs, even after cleaning the lens and with 24V still
+  applied, at 1cm standoff. So lens fouling was a large factor but is NOT the
+  whole story. Candidates to test, cheapest first: (a) THERMAL -- the early
+  strong runs were from a cold module, and diodes lose output as they heat, so
+  compare blue peak on a first shot from cold against one after sustained
+  firing; (b) cumulative diode degradation, which would be permanent and show
+  as a lower cold-start peak than earlier sessions; (c) focus, since the focal
+  point is sub-1cm and small standoff changes matter a lot; (d) supply sag
+  under sustained load. The blue-peak measurement is the instrument for all of
+  these -- always compare like-for-like (same angle, same surface).
 - Servo limits: PAN 5–175, TILT 15–175. Exceeding these stalls the servos.
 - Laser is Class 4. Fire-control code may be written and tested cold, but
   never assume the emitter is live.

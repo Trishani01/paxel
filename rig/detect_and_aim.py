@@ -148,7 +148,23 @@ PAN_CENTER, TILT_CENTER = 90, 145   # TILT_CENTER=145: search-from-level default
                                      # 0.65) -- 145 is the practical search default.
                                      # 90 (straight down) and 45 (hit the mounting
                                      # plate) remain confirmed unsafe.
-HFOV, VFOV = 16.4, 9.2
+# CORRECTED 2026-08-11 from 16.4/9.2 -- those were wrong by ~4x and are the
+# single biggest cause of this rig's aiming history.
+#
+# Derived from a pilot-beam observation: the pilot showed the beam 403px from
+# the target; a 5.2deg move computed with HFOV=16.4 left ~3cm (~15deg) still
+# to go, so 403px actually needs ~20deg => ~0.05 deg/px => HFOV ~64deg. That
+# matches the Camera Module 3 standard lens (~66deg HFOV), which is the real
+# corroboration -- 16.4 was never physically plausible for this camera.
+#
+# VFOV derived for the 16:9 crop: 2*atan(tan(HFOV/2) * 720/1280).
+#
+# This also explains the symptoms: every predicted move came out ~4x too
+# small, which looked like servo deadband ("3deg produced almost no image
+# motion"), drove the empirical trims ever larger, and made the closed loop
+# infer absurd gains and overshoot.
+HFOV = 66.0
+VFOV = math.degrees(2 * math.atan(math.tan(math.radians(HFOV / 2)) * 720 / 1280))
 
 # Search scan: sweeps pan across its FULL physical range (PAN_MIN..PAN_MAX)
 # at start_tilt, recording every detection (not stopping at the first hit)

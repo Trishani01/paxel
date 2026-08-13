@@ -1,0 +1,7 @@
+{
+  "_note": "Operator-confirmed firing positions, as COMMANDED servo angles. These are only valid while the rig, weeds and mount stay put -- any reposition invalidates them. Servos have no position feedback, so these are angles asked for, never angles verified.",
+  "_recorded": "2026-08-14",
+  "targets": [
+    { "id": 1, "pan": 10, "tilt": 110 }
+  ]
+}

@@ -34,7 +34,9 @@ TARGETS_PATH = "/home/pi/paxel/rig/targets.json"
 MANUAL_OVERRIDE_CONFIDENCE = 1.0   # positions are operator-verified, not model-detected
 
 SCAN_FROM, SCAN_TO = 10.0, 150.0
-SCAN_TILT = 110.0
+SCAN_TILT = 130.0   # scan higher than the firing tilts: a flatter attitude
+                    # sweeps a wider arc of ground and keeps the emitter clear
+                    # of the targets while searching
 SCAN_STEP = 10.0
 SCAN_PAUSE_S = 0.45                # slow enough to read as deliberate on film
 

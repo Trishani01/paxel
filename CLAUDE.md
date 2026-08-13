@@ -104,6 +104,49 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
   this specific Pi, not tracked in the repo -- re-apply if the SD
   card/OS is ever reflashed.
 
+## Session findings — 2026-08-13/14 (overhead mast rebuild)
+
+- **HFOV was wrong by ~4x.** 16.4 deg was inherited from the original rig; the
+  real lens is ~66 deg (Camera Module 3 standard). Every predicted servo move
+  came out 4x too small, which masqueraded as servo deadband, inflated the
+  empirical trims, and made closed loops overshoot. Corrected in code.
+- **Lens fouling costs ~100x output within a session.** Firing at 1-2cm puts
+  the lens in the smoke. Measured before/after cleaning: blue peak 95 -> 255,
+  pixels above threshold 3,863 -> 769,510. Presents exactly like a dying
+  diode. CHECK THE LENS FIRST.
+- **Autofocus is wrong for this rig.** It locks onto the emitter body, not the
+  soil. Fixed 3.0 dioptres gives ~3x the soil sharpness and rescued detections
+  that were failing entirely.
+- **The YOLO weights are out of domain from overhead.** train-6 was trained on
+  the old oblique view and scores ~0 from the mast. crown_detect.py replaces
+  it: excess-green + green-dominance segmentation, then a distance transform
+  whose maximum IS the rosette crown -- which YOLO never provided anyway.
+- **PWM pilot beam works, but frequency is critical.** At 1kHz the driver
+  cannot follow and the beam never appears at any duty. 100Hz works. Duty must
+  be LOW (~0.05): at 0.35 the beam floods ~95k pixels of diffuse blue and the
+  centroid is meaningless.
+- **Tracking the beam from overhead does not work.** Blue light scatters across
+  soil, so repeated readings at a FIXED servo position disagreed by 300-1100px.
+  Tracking a physical marker instead is far more reliable.
+- **But the marker is invisible at firing tilts.** On the top face it reads
+  zero at tilt 105-125, because the top turns away from the camera as the
+  module points down. Visible only at tilt >=135. Needs relocating to a face
+  visible while firing, or use the split approach below.
+- **Pan and tilt separate cleanly.** Pan sets direction and its mapping is
+  tilt-independent, so it can be calibrated at a high tilt where the marker is
+  visible. Tilt sets radius, and since the weeds lie on one ring that is a
+  single value -- one test shot pins it.
+- **Do not fit a circle to a shallow arc.** The marker sweep gave a 1.1px
+  residual while placing the pan axis 1300px outside the frame and yielding
+  144 deg of azimuth scatter. A low residual is not evidence of a good fit
+  when the arc is shallow. Use the pan->position table directly instead.
+- **Platform must be level to ~2 deg.** Standoff varies around the ring by
+  2*r*sin(tilt); at r=80mm a 5 deg platform tilt swings it 14mm, the entire
+  budget.
+- **BUG TO FIX: fire_control does not handle SIGHUP.** A dropped SSH session
+  sends SIGHUP, which bypasses the pin-low guarantee. SIGINT and SIGTERM are
+  handled; SIGHUP is not.
+
 ## Working style
 - Plan before executing anything non-trivial. Show me the approach first.
 - State assumptions explicitly rather than filling gaps silently.

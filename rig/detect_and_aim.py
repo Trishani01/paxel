@@ -223,9 +223,17 @@ def clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
 
+# Fixed focus, in dioptres (1/metres). Measured 2026-08-14 on the overhead
+# mast: autofocus locks onto the emitter body, which is far nearer than the
+# soil, leaving the ground soft -- soil-region sharpness 50 on autofocus
+# versus 444 at 3.0 dpt, and detections that failed entirely came back.
+LENS_POSITION_DPT = 3.0
+
+
 def capture():
     subprocess.run([
-        "rpicam-jpeg", "-o", FRAME, "-t", "1500", "--width", "1280", "--height", "720", "-n"
+        "rpicam-jpeg", "-o", FRAME, "-t", "1500", "--width", "1280", "--height", "720", "-n",
+        "--lens-position", str(LENS_POSITION_DPT),
     ], check=True, capture_output=True)
     return cv2.imread(FRAME)
 

@@ -132,6 +132,7 @@ def capture_short(shutter_us=PILOT_EXPOSURE_US):
     subprocess.run([
         "rpicam-jpeg", "-o", FRAME, "-t", "700", "--width", "1280", "--height", "720",
         "-n", "--shutter", str(int(shutter_us)), "--gain", "1",
+        "--lens-position", "3.0",
     ], check=True, capture_output=True)
     return cv2.imread(FRAME)
 

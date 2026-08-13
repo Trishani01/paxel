@@ -59,8 +59,15 @@ SURVEY_PARK_ANGLES = (10.0, 160.0)   # emitter parked clear at each end
 SURVEY_TILT = 120.0
 MERGE_RADIUS_PX = 90                 # same plant seen in both survey frames
 
-MAX_ITERS = 5
-HIT_TOLERANCE_PX = 22
+MAX_ITERS = 8
+HIT_TOLERANCE_PX = 30
+SPOT_SAMPLES = 3        # median of N. Measured 2026-08-14: at a FIXED servo
+                        # position the detector flip-flopped between two blue
+                        # regions ~530px apart, so single readings made the
+                        # loop chase noise. A median of 3 collapses that.
+SPOT_JUMP_LIMIT_PX = 260   # reject a reading that leaps this far from the last
+                           # one; the beam cannot move that fast between
+                           # iterations, so such a reading is a different blob
 DAMPING = 0.6
 MAX_STEP_DEG = 12.0
 INIT_GAIN = 0.02                     # deg/px starting guess; measured after move 1
@@ -101,17 +108,26 @@ def engage(pilot, crown_px, pan, tilt):
         aim(pan, tilt)
         time.sleep(SERVO_SETTLE_S)
 
-        dark = capture_short()
-        pilot.on()
-        time.sleep(0.4)
-        lit = capture_short()
-        pilot.off()
-
-        spot = detect_pilot_px(dark, lit)
-        if spot is None:
+        reads = []
+        for _ in range(SPOT_SAMPLES):
+            dark = capture_short()
+            pilot.on()
+            time.sleep(0.35)
+            lit = capture_short()
+            pilot.off()
+            sp = detect_pilot_px(dark, lit)
+            if sp is not None:
+                reads.append((sp[0], sp[1]))
+            time.sleep(0.2)
+        if not reads:
             log.info("  iter %d: pilot not visible at pan=%.1f tilt=%.1f", i, pan, tilt)
             return None
-        sx, sy = spot[0], spot[1]
+        sx = float(sorted(r[0] for r in reads)[len(reads) // 2])
+        sy = float(sorted(r[1] for r in reads)[len(reads) // 2])
+        spread = max(math.hypot(r[0] - sx, r[1] - sy) for r in reads)
+        if spread > SPOT_JUMP_LIMIT_PX:
+            log.info("  iter %d: spot readings disagree by %.0fpx -- unstable, using median anyway",
+                     i, spread)
 
         ex, ey = tx - sx, ty - sy
         err = math.hypot(ex, ey)

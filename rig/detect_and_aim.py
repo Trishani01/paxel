@@ -131,7 +131,10 @@ PAN_BORESIGHT_TRIM_DEG = 0.0
 EDGE_MARGIN_PX = 5
 
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
-PAN_MIN, PAN_MAX = 5, 175
+PAN_MIN, PAN_MAX = 5, 165   # PAN_MAX capped at 165 on 2026-08-14: the emitter's
+                              # cable is too short beyond that and would be strained.
+                              # Physical limit, not a tuning value -- do not raise it
+                              # until the cable is extended.
 TILT_MIN, TILT_MAX = 85, 160   # HARD LIMIT: 90 on 2026-08-10, lowered to 85 on 2026-08-11,
                                   # both per explicit operator instruction for the current rig
                                   # placement (rig moved in close to the weed, so targets now

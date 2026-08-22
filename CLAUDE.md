@@ -143,9 +143,14 @@ Production target is Jetson Orin Nano + Pixhawk — Pi is bench only.
 - **Platform must be level to ~2 deg.** Standoff varies around the ring by
   2*r*sin(tilt); at r=80mm a 5 deg platform tilt swings it 14mm, the entire
   budget.
-- **BUG TO FIX: fire_control does not handle SIGHUP.** A dropped SSH session
-  sends SIGHUP, which bypasses the pin-low guarantee. SIGINT and SIGTERM are
-  handled; SIGHUP is not.
+- **FIXED 2026-08-22: fire_control now handles SIGHUP.** A dropped SSH session
+  signals the process group, and without a handler that path skipped the
+  pin-low guarantee entirely -- leaving the line high with nobody attached.
+  The link dropped four times in one session, at least once mid-dwell, so this
+  was live rather than theoretical. All three of SIGTERM/SIGINT/SIGHUP are
+  verified to force the line low and halt (exit 143/130/129). Launching under
+  nohup detaches from SIGHUP instead, which is why the demo scripts use it;
+  the handler covers every foreground run.
 
 ## Working style
 - Plan before executing anything non-trivial. Show me the approach first.

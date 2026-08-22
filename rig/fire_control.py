@@ -22,11 +22,19 @@ mid-transition, or gone. It is wired in from five independent triggers:
      high" gap).
   2. A try/except/finally around the actual high-drive window in trigger(),
      covering normal completion and any Python-level exception there.
-  3. Signal handlers for SIGINT and SIGTERM installed in __init__. SIGINT
-     already raises KeyboardInterrupt by default, but SIGTERM does NOT run
-     finally/atexit on its own -- installing a handler is what makes it do
-     so, routing both through the same emergency path before re-raising as
-     SystemExit.
+  3. Signal handlers for SIGINT, SIGTERM and SIGHUP installed in __init__.
+     SIGINT already raises KeyboardInterrupt by default, but SIGTERM and
+     SIGHUP do NOT run finally/atexit on their own -- installing handlers is
+     what makes them do so, routing all three through the same emergency path
+     before re-raising as SystemExit.
+
+     SIGHUP was added 2026-08-22 after a real gap: this rig is driven over
+     SSH, and a dropped connection sends SIGHUP to the whole process group.
+     The link dropped four times in one session, at least once mid-dwell.
+     Without a handler that path skipped the guarantee entirely and left the
+     line high with nobody attached. Note that launching under nohup detaches
+     from SIGHUP instead, which is why the demo scripts use it -- but the
+     handler is what protects every foreground run.
   4. An atexit backstop, registered right after the line is claimed, as a
      catch-all for any exit path that unwinds past #2/#3 (e.g. a stray
      sys.exit() in a dependency).
@@ -159,8 +167,21 @@ class FireController:
 
         self._line.set_low()  # Layer 1: unconditional, before anything else.
         atexit.register(self._emergency_low, "atexit backstop")
-        signal.signal(signal.SIGTERM, self._on_signal)
-        signal.signal(signal.SIGINT, self._on_signal)
+
+        # SIGHUP matters here specifically: this rig is driven over SSH, and a
+        # dropped link signals the process group. Registered defensively --
+        # SIGHUP is POSIX-only, and signal handlers can only be installed from
+        # the main thread, so a caller constructing this from a worker thread
+        # would otherwise get a ValueError instead of a fire controller.
+        for signame in ("SIGTERM", "SIGINT", "SIGHUP"):
+            sig = getattr(signal, signame, None)
+            if sig is None:
+                continue
+            try:
+                signal.signal(sig, self._on_signal)
+            except (ValueError, OSError) as exc:
+                log.warning("could not install %s handler (%s) -- the atexit backstop "
+                            "and trigger()'s finally still cover this path", signame, exc)
 
     # -- the guarantee itself --------------------------------------------
 

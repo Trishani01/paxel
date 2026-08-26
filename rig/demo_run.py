@@ -30,7 +30,8 @@ from fire_control import FireController
 
 log = logging.getLogger("demo_run")
 
-TARGETS_PATH = "/home/pi/paxel/rig/targets.json"
+import os
+TARGETS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "targets.json")
 MANUAL_OVERRIDE_CONFIDENCE = 1.0   # positions are operator-verified, not model-detected
 
 SCAN_FROM, SCAN_TO = 10.0, 150.0

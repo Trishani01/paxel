@@ -56,7 +56,10 @@ def scan_sweeps(loops):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     p = argparse.ArgumentParser()
-    p.add_argument("--dwell", type=float, default=40.0)
+    p.add_argument("--dwell", type=float, default=15.0,
+                   help="Seconds per target. 15s on a well-centred crown does the "
+                        "job; 40s was compensating for hitting leaves rather than "
+                        "the centre, and quadruples lens fouling during a run.")
     p.add_argument("--loops", type=int, default=2)
     p.add_argument("--dry-run", action="store_true")
     args = p.parse_args()

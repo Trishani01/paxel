@@ -1,5 +1,24 @@
 {
-  "_note": "Operator-confirmed firing positions, as COMMANDED servo angles. PAN values are in the 270-degree actuation scale as of 2026-08-26; anything recorded earlier was in the 180 scale and was rescaled x1.5. That rescale assumes the servo maps linearly across its range -- VERIFY each target visually before firing at it.",
-  "_recorded": "2026-08-22 (re-recording, rig repositioned)",
-  "targets": []
+  "_note": "Operator-confirmed firing positions, as COMMANDED servo angles. PAN is in the 270-degree actuation scale as of 2026-08-26; values recorded before that were in the 180 scale and were rescaled x1.5. The rescale assumes the servo maps linearly across its range -- VERIFY each target visually before firing. Servos have no position feedback, so these are angles asked for, never angles confirmed.",
+  "_recorded": "2026-08-26",
+  "targets": [
+    {
+      "id": 1,
+      "pan": 85.5,
+      "tilt": 118.0,
+      "_pan_before_270_rescale": 57.0
+    },
+    {
+      "id": 2,
+      "pan": 118.5,
+      "tilt": 112.0,
+      "_pan_before_270_rescale": 79.0
+    },
+    {
+      "id": 3,
+      "pan": 187.5,
+      "tilt": 110.0,
+      "_pan_before_270_rescale": 125.0
+    }
+  ]
 }

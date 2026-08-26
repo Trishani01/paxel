@@ -131,10 +131,12 @@ PAN_BORESIGHT_TRIM_DEG = 0.0
 EDGE_MARGIN_PX = 5
 
 PAN, TILT = 1, 0   # inverted 2026-07-30: 25kg tilt servo is on channel 0, pan on channel 1
-PAN_MIN, PAN_MAX = 5, 165   # PAN_MAX capped at 165 on 2026-08-14: the emitter's
-                              # cable is too short beyond that and would be strained.
-                              # Physical limit, not a tuning value -- do not raise it
-                              # until the cable is extended.
+PAN_MIN, PAN_MAX = 8, 250   # In the 270-degree scale (see PAN_ACTUATION_RANGE).
+                              # The old 5-165 range was in the 180 scale and the 165
+                              # was a cable limit, since resolved. 250 rather than 270
+                              # leaves margin before the mechanical stop, where a servo
+                              # is most likely to stall and strip -- which is how the
+                              # original tilt servo was destroyed.
 TILT_MIN, TILT_MAX = 85, 160   # HARD LIMIT: 90 on 2026-08-10, lowered to 85 on 2026-08-11,
                                   # both per explicit operator instruction for the current rig
                                   # placement (rig moved in close to the weed, so targets now
@@ -215,7 +217,19 @@ DEDUP_TOLERANCE_DEG = 8.0
 # no model and no assumption about standoff. Do not reintroduce a parallax
 # term on top of it; that would double-count the correction.
 
+# PAN is a 270-degree servo (operator-confirmed 2026-08-26); TILT is not, and
+# is deliberately left at the library default of 180.
+#
+# actuation_range does NOT change the servo's endpoints -- it changes how an
+# angle number maps onto pulse width. Raising pan from 180 to 270 therefore
+# RE-SCALES every pan angle: a given physical position that used to be angle X
+# is now angle X * 270/180 = X * 1.5. Any pan value recorded before this change
+# points somewhere else now.
+PAN_ACTUATION_RANGE = 270
+PAN_ANGLE_SCALE = PAN_ACTUATION_RANGE / 180.0   # old pan angle * this = new
+
 kit = ServoKit(channels=16)
+kit.servo[PAN].actuation_range = PAN_ACTUATION_RANGE
 model = YOLO(MODEL)
 
 

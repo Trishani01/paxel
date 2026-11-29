@@ -33,6 +33,13 @@ import time
 
 import numpy as np
 
+import sys
+from pathlib import Path
+
+_RIG_DIR = Path(__file__).resolve().parent.parent
+if str(_RIG_DIR) not in sys.path:
+    sys.path.insert(0, str(_RIG_DIR))
+
 from detect_and_aim import aim, clamp, PAN_MIN, PAN_MAX, TILT_MIN, TILT_MAX
 from pilot_align import Pilot, capture_short, detect_pilot_px
 

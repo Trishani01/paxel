@@ -2,7 +2,7 @@
 Manual char/damage test: fixed-dwell single shot, no camera, no detection.
 
 Used for the standoff-distance ladder (5cm/2cm/1cm/mm) to find the closest
-distance at which a defocused beam chars plant tissue -- see CLAUDE.md.
+distance at which a defocused beam chars plant tissue -- see docs/HARDWARE_NOTES.md.
 Also used for direct fixed-angle aim calibration (--pan/--tilt): commands
 an exact known servo angle with no camera/model in the loop at all, so the
 operator can measure pure aim-math accuracy (commanded angle vs where the
@@ -17,6 +17,12 @@ import argparse
 import logging
 import sys
 import time
+
+from pathlib import Path
+
+_RIG_DIR = Path(__file__).resolve().parent.parent
+if str(_RIG_DIR) not in sys.path:
+    sys.path.insert(0, str(_RIG_DIR))
 
 from fire_control import FireController
 

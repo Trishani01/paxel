@@ -2,7 +2,7 @@
 Measure the camera's real HFOV/VFOV. No laser, no firing -- camera only.
 
 Why this exists (2026-08-11): HFOV=16.4 / VFOV=9.2 came from the ORIGINAL
-bench rig and CLAUDE.md itself warns they are capture-mode dependent. They
+bench rig and the hardware notes warn they are capture-mode dependent. They
 are now demonstrably inconsistent with directly measured evidence: the beam
 spot was photographed at pixel y=216, yet the tilt trim needed to actually
 hit targets is -5.8deg, which at VFOV=9.2 works out to 454px -- folding that
@@ -29,6 +29,13 @@ import time
 
 import cv2
 import numpy as np
+
+import sys
+from pathlib import Path
+
+_RIG_DIR = Path(__file__).resolve().parent.parent
+if str(_RIG_DIR) not in sys.path:
+    sys.path.insert(0, str(_RIG_DIR))
 
 from detect_and_aim import aim, clamp, PAN_MIN, PAN_MAX, TILT_MIN, TILT_MAX, HFOV, VFOV
 from spot_align_fire import _open_camera

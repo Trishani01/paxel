@@ -2,4 +2,10 @@ venv/
 dataset/
 runs/
 __pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.DS_Store
 *.jpg
+CLAUDE.md
+training/CLAUDE-training.md

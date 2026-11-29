@@ -17,6 +17,13 @@ import logging
 import os
 import time
 
+import sys
+from pathlib import Path
+
+_RIG_DIR = Path(__file__).resolve().parent.parent
+if str(_RIG_DIR) not in sys.path:
+    sys.path.insert(0, str(_RIG_DIR))
+
 from detect_and_aim import find_targets, aim, best_detection, nozzle_fire_angle, SERVO_SETTLE_S, PAN_CENTER, TILT_CENTER
 from fire_control import FireController, MAX_DWELL_S
 

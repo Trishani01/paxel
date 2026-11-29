@@ -2,7 +2,7 @@
 Fire-control state machine for the laser fire line (BCM18 / physical pin 12).
 
 The emitter stays physically disconnected during bench development (see
-CLAUDE.md) -- this module is built and exercised cold. Every transition
+docs/HARDWARE_NOTES.md) -- this module is built and exercised cold. Every transition
 below is exactly what would happen with real hardware wired up; --dry-run
 only swaps what drives the pin, never the logic that decides to.
 

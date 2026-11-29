@@ -2,7 +2,7 @@
 
 An autonomous orchard laser weeder, at the bench stage. A Raspberry Pi 5 aims a diode laser at weeds with a pan-tilt mount, then fires.
 
-Demo video: <YOUTUBE_LINK>
+Demo video: [watch on YouTube](https://youtube.com/shorts/E3mCsvg0u7M)
 
 ## Hardware
 
